@@ -7,7 +7,7 @@
 <meta name="description" content="Відкриті арт-терапевтичні зустрічі «Пізнання себе» для дорослих у Києві біля м. Кловська: фарби, образи, метафоричні карти й розмова в колі. Веде Анастасія Курило.">
 <meta property="og:title" content="«Пізнання себе» — арт-терапевтичні зустрічі">
 <meta property="og:description" content="Познайомтеся з собою ближче. Пʼятниці, 1,5 год, раз на 2 тижні, старт 4 грудня, м. Кловська.">
-<meta property="og:image" content="../img/piznannia-poster.jpg">
+<meta property="og:image" content="../img/room-lounge.jpg">
 <meta name="theme-color" content="#133512">
 <link rel="icon" type="image/png" href="../img/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -194,7 +194,7 @@ footer a{color:#C9D2C4}
     </div>
     <div class="hero-photo">
       <div class="arch"><img src="../img/anastasiia-k.jpg" alt="Психологиня Анастасія Курило" style="object-position:center 20%"></div>
-      <div class="stamp" id="stamp"><small>Чорна пʼятниця</small><b>−50%</b><small>на перший візит</small></div>
+      <div class="stamp" id="stamp"><small>Перший візит</small><b>−20%</b><small>для новеньких</small></div>
       <div class="host"><div class="label">Ведуча</div><b>Анастасія Курило</b><span>психологиня-консультантка</span></div>
     </div>
   </div>
@@ -287,7 +287,7 @@ footer a{color:#C9D2C4}
 /* ===== Налаштування сторінки ===== */
 const SLUG = "piznannia";
 const PRICE = 800;                                   // разова зустріч, грн
-const PROMO = { start: "2026-11-16", end: "2026-11-30", first: 50, pkg: 20 }; // Чорна пʼятниця: перший візит −50%, будь-який пакет −20%
+const PROMO = { enabled: false, start: "2026-11-16", end: "2026-11-30", first: 50, pkg: 20 }; // акція (зараз вимкнена): перший візит −50%, будь-який пакет −20%
 const FIRST_REGULAR = 20;                            // звичайна знижка на перший візит, %
 const PACKS = [{ n: 4, d: 5 }, { n: 6, d: 7 }, { n: 8, d: 10 }, { n: 12, d: 20 }]; // пакети зустрічей, знижка %
 const API = "/.netlify/functions/api";
@@ -297,10 +297,10 @@ const $ = (s) => document.querySelector(s);
 const money = (n) => n.toLocaleString("uk-UA") + " грн";
 const round50 = (n) => Math.round(n / 50) * 50;
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Kyiv" }).format(new Date());
-const PROMO_ON = today >= PROMO.start && today <= PROMO.end;
+const PROMO_ON = PROMO.enabled && today >= PROMO.start && today <= PROMO.end;
 const FIRST = PROMO_ON ? PROMO.first : FIRST_REGULAR;
 const packs = PACKS.map((p) => { const d = PROMO_ON ? Math.max(p.d, PROMO.pkg) : p.d; return { ...p, d, full: PRICE * p.n, price: round50(PRICE * p.n * (1 - d / 100)) }; });
-const firstPrice = round50(PRICE * (1 - FIRST / 100));
+const firstPrice = Math.round(PRICE * (1 - FIRST / 100)); // точна знижка, без округлення
 const track = (e, label = "") => { try { navigator.sendBeacon(API + "?a=track", new Blob([JSON.stringify({ e, label })], { type: "application/json" })); } catch {} };
 
 // акція

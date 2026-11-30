@@ -7,7 +7,7 @@
 <meta name="description" content="Група психологічної підтримки «Точка рівноваги» у Києві біля м. Кловська. Тепле коло до 10 учасників, 12 зустрічей, веде психологиня Іванна Ромашко.">
 <meta property="og:title" content="«Точка рівноваги» — група психологічної підтримки">
 <meta property="og:description" content="Ти не сама. Тепле коло, де можна видихнути, бути почутою і знову знайти опору. Субота 15:00–17:30, раз на 2 тижні, м. Кловська.">
-<meta property="og:image" content="../img/rivnovaha-poster.jpg">
+<meta property="og:image" content="../img/rivnovaha-table.jpg">
 <meta name="theme-color" content="#133512">
 <link rel="icon" type="image/png" href="../img/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -180,7 +180,7 @@ footer a{color:#C9D2C4}
     </div>
     <div class="hero-photo">
       <div class="arch"><img src="../img/ivanna-romashko.jpg" alt="Психологиня Іванна Ромашко"></div>
-      <div class="stamp" id="stamp"><small>Чорна пʼятниця</small><b>−50%</b><small>на перший візит</small></div>
+      <div class="stamp" id="stamp"><small>Перший візит</small><b>−20%</b><small>для новеньких</small></div>
       <div class="host"><div class="label">Ведуча</div><b>Іванна Ромашко</b><span>психологиня, арт-терапевтка</span></div>
     </div>
   </div>
@@ -276,7 +276,7 @@ footer a{color:#C9D2C4}
 /* ===== Налаштування сторінки ===== */
 const SLUG = "rivnovaha";
 const PRICE = 700;                                   // разова зустріч, грн
-const PROMO = { start: "2026-11-16", end: "2026-11-30", first: 50, pkg: 20 }; // Чорна пʼятниця: перший візит −50%, будь-який пакет −20%
+const PROMO = { enabled: false, start: "2026-11-16", end: "2026-11-30", first: 50, pkg: 20 }; // акція (зараз вимкнена): перший візит −50%, будь-який пакет −20%
 const FIRST_REGULAR = 20;                            // звичайна знижка на перший візит, %
 const PACKS = [{ n: 4, d: 5 }, { n: 6, d: 7 }, { n: 8, d: 10 }, { n: 12, d: 20 }]; // пакети зустрічей, знижка %
 const API = "/.netlify/functions/api";
@@ -286,10 +286,10 @@ const $ = (s) => document.querySelector(s);
 const money = (n) => n.toLocaleString("uk-UA") + " грн";
 const round50 = (n) => Math.round(n / 50) * 50;
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Kyiv" }).format(new Date());
-const PROMO_ON = today >= PROMO.start && today <= PROMO.end;
+const PROMO_ON = PROMO.enabled && today >= PROMO.start && today <= PROMO.end;
 const FIRST = PROMO_ON ? PROMO.first : FIRST_REGULAR;
 const packs = PACKS.map((p) => { const d = PROMO_ON ? Math.max(p.d, PROMO.pkg) : p.d; return { ...p, d, full: PRICE * p.n, price: round50(PRICE * p.n * (1 - d / 100)) }; });
-const firstPrice = round50(PRICE * (1 - FIRST / 100));
+const firstPrice = Math.round(PRICE * (1 - FIRST / 100)); // точна знижка, без округлення
 const track = (e, label = "") => { try { navigator.sendBeacon(API + "?a=track", new Blob([JSON.stringify({ e, label })], { type: "application/json" })); } catch {} };
 
 // акція

@@ -38,7 +38,7 @@ const DEFAULT_CONFIG = {
     { id: "olha", name: "Ольга Ситніченко", prices: { consult: 1800 } },
     { id: "anastasiia-k", name: "Анастасія Курило", prices: { consult: 1300 } },
     { id: "nataliia", name: "Наталія Горбулевич", prices: { consult: 1200 } },
-    { id: "oleksandra", name: "Олександра Байлова", prices: { consult: 1200 } },
+    { id: "oleksandra", name: "Олександра Байлова", prices: { consult: 1000 } },
     { id: "yana", name: "Яна Турчанінова", prices: { consult: 1500 } },
     { id: "ivanna", name: "Іванна Ромашко", prices: { consult: 900 } },
     { id: "nataliia-s", name: "Наталія Сидоркіна", prices: { consult: 1100 } },
