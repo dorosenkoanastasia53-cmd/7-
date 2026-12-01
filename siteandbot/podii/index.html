@@ -199,8 +199,7 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
 .cal-go{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--pine2);font-weight:500;white-space:nowrap}
 .cal-row.past{opacity:.45}
 .cal-row.past .cal-go::after{content:" · минула"}
-.evs{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
-@media(max-width:1100px){.evs{grid-template-columns:1fr 1fr}}
+.evs{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 .ev-card{border:1px solid var(--c2);border-radius:10px;overflow:hidden;background:var(--white);display:flex;flex-direction:column;text-decoration:none;color:inherit;transition:transform .25s,box-shadow .25s}
 .ev-card:hover{transform:translateY(-4px);box-shadow:0 16px 40px rgba(44,32,24,.1)}
 .ev-top{background:var(--pine);color:var(--white);padding:30px 28px;min-height:190px;display:flex;flex-direction:column;justify-content:flex-end;position:relative;overflow:hidden}
@@ -246,7 +245,7 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
       <p class="ev-lead anim">Теплі зустрічі в камерних групах, щоб завершити рік з опорою і ясністю. Записи відкрито, кількість місць обмежена.</p>
       <div class="ev-facts anim">
         <span class="ev-fact">📍 вул. Первомайського, 5А · м. Кловська</span>
-        <span class="ev-fact">💳 700 грн за зустріч</span>
+        <span class="ev-fact">💳 від 700 грн за зустріч</span>
       </div>
     </div>
   </div>
@@ -272,6 +271,14 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
         <span class="btn-berry">Детальніше й запис</span>
       </div>
     </a>
+    <a class="ev-card anim" href="../piznannia/">
+      <div class="ev-top img" style="background-image:url('../images/event-piznannia.webp')"><div class="ev-k">Арт-терапевтичні зустрічі · без оцінок</div><div class="ev-n">Пізнання себе</div></div>
+      <div class="ev-body">
+        <p>Фарби, образи, МАК і розмова в колі, щоб краще зрозуміти, що ви відчуваєте і чого хочете. Для дорослих, можна без досвіду. Веде Анастасія Курило, психологиня-консультантка.</p>
+        <div class="ev-meta"><span>Пʼятниці · раз на 2 тижні</span><span>1,5 години</span><span>Старт 11.12</span><span>800 грн</span></div>
+        <span class="btn-berry">Детальніше й запис</span>
+      </div>
+    </a>
     <a class="ev-card anim" href="../karta-bazhan/">
       <div class="ev-top img" style="background-image:url('../images/event-wishmap-2027.webp')"><div class="ev-k">Новорічна зустріч · 6 місць</div><div class="ev-n">Карта бажань на 2027</div></div>
       <div class="ev-body">
@@ -290,9 +297,11 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
     <div class="cal anim">
       <a class="cal-row" data-date="2026-12-05" href="../rivnovaha/?date=5#register"><div class="cal-d">5.12</div><div class="cal-w"><b>Субота</b>15:00–17:30</div><div class="cal-t">Точка рівноваги<small>група підтримки · старт</small></div><div class="cal-go">Записатися →</div></a>
       <a class="cal-row" data-date="2026-12-06" href="../karta-bazhan/?date=6#register"><div class="cal-d">6.12</div><div class="cal-w"><b>Неділя</b>12:00–14:30</div><div class="cal-t">Карта бажань на 2027<small>новорічна зустріч</small></div><div class="cal-go">Записатися →</div></a>
+      <a class="cal-row" data-date="2026-12-11" href="../piznannia/?date=11#register"><div class="cal-d">11.12</div><div class="cal-w"><b>Пʼятниця</b>1,5 години</div><div class="cal-t">Пізнання себе<small>арт-терапевтична зустріч · старт</small></div><div class="cal-go">Записатися →</div></a>
       <a class="cal-row" data-date="2026-12-12" href="../kino/?date=12#register"><div class="cal-d">12.12</div><div class="cal-w"><b>Субота</b>14:00–16:00</div><div class="cal-t">Кіно про мене<small>арттерапевтична група · старт</small></div><div class="cal-go">Записатися →</div></a>
       <a class="cal-row" data-date="2026-12-19" href="../rivnovaha/?date=19#register"><div class="cal-d">19.12</div><div class="cal-w"><b>Субота</b>15:00–17:30</div><div class="cal-t">Точка рівноваги<small>група підтримки</small></div><div class="cal-go">Записатися →</div></a>
       <a class="cal-row" data-date="2026-12-20" href="../karta-bazhan/?date=20#register"><div class="cal-d">20.12</div><div class="cal-w"><b>Неділя</b>12:00–14:30</div><div class="cal-t">Карта бажань на 2027<small>новорічна зустріч</small></div><div class="cal-go">Записатися →</div></a>
+      <a class="cal-row" data-date="2026-12-25" href="../piznannia/?date=25#register"><div class="cal-d">25.12</div><div class="cal-w"><b>Пʼятниця</b>1,5 години</div><div class="cal-t">Пізнання себе<small>арт-терапевтична зустріч</small></div><div class="cal-go">Записатися →</div></a>
       <a class="cal-row" data-date="2026-12-26" href="../kino/?date=26#register"><div class="cal-d">26.12</div><div class="cal-w"><b>Субота</b>14:00–16:00</div><div class="cal-t">Кіно про мене<small>арттерапевтична група</small></div><div class="cal-go">Записатися →</div></a>
     </div>
   </div>
@@ -304,6 +313,7 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
     <a href="../index.html">Головна</a>
     <a href="../rivnovaha/">Точка рівноваги</a>
     <a href="../kino/">Кіно про мене</a>
+    <a href="../piznannia/">Пізнання себе</a>
     <a href="../karta-bazhan/">Карта бажань</a>
     <a href="https://www.instagram.com/metamorphosis_space_kyiv/" target="_blank" rel="noopener">Метаморфоза</a>
   </div>
