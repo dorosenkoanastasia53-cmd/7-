@@ -11,7 +11,10 @@
 """
 import html, json, os, calendar, datetime as dt
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "siteandbot")
+import sys
+# куди писати сторінки: за замовчуванням siteandbot/, або шлях першим аргументом
+# (для сайту «Метаморфози»: python3 tools/build_events.py siteandbot/metamorfoza/public)
+ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "siteandbot")
 INSTAGRAM = "https://www.instagram.com/metamorphosis_space_kyiv/"
 ADDR = "вул. Первомайського, 5А"
 METRO = "м. Кловська"
@@ -32,7 +35,7 @@ EVENTS = {
         schedule="Суботи, раз на 2 тижні", time="15:00–17:30", start="Старт 5 грудня",
         dates=[("2026-12-05", "15:00", "17:30"), ("2026-12-19", "15:00", "17:30")],
         price="700 грн", price_note="за зустріч", seats=8, seats_word="учасниць",
-        host="Іванна Ромашко", host_role="психологиня та арт-терапевтка", host_photo=None,
+        host="Іванна Ромашко", host_role="психологиня та арт-терапевтка", host_photo="../assets/img/host-romashko.webp",
         host_bio="Поєднує розмову, метафоричні карти й творчі практики, щоб кожна учасниця могла знайти власну опору у своєму темпі.",
         poster=None,
         q="Ви <em>не мусите</em> проходити це наодинці",
@@ -57,7 +60,7 @@ EVENTS = {
         schedule="Неділі, 6 і 20 грудня", time="12:00–14:30", start="2,5 години",
         dates=[("2026-12-06", "12:00", "14:30"), ("2026-12-20", "12:00", "14:30")],
         price="700 грн", price_note="усі матеріали включено", seats=6, seats_word="місць",
-        host="Анастасія Дорошенко", host_role="психологиня, КПТ · МАК", host_photo="../assets/img/host-doroshenko.jpg",
+        host="Анастасія Дорошенко", host_role="психологиня, КПТ · МАК", host_photo="../assets/img/host-doroshenko.webp",
         host_bio="Інтегративний підхід: КПТ, МАК, сексологія, сімейна психологія. Дає інструменти, з якими далі можна справлятися самостійно.",
         host_link="https://www.instagram.com/psy_anastasiia_d/",
         poster="event-wishmap-2027",
@@ -82,8 +85,8 @@ EVENTS = {
         lead="Через фарби, образи й розмову краще зрозуміти, що ви відчуваєте і що вам насправді важливо. Без оцінок і правильних відповідей.",
         schedule="Пʼятниці, раз на 2 тижні", time="18:30–20:00", start="Старт 11 грудня",
         dates=[("2026-12-11", "18:30", "20:00"), ("2026-12-25", "18:30", "20:00")],
-        price="800 грн", price_note="за зустріч", seats=8, seats_word="місць",
-        host="Анастасія Курило", host_role="психологиня-консультантка", host_photo=None,
+        price="800 грн", price_note="за зустріч", seats=10, seats_word="місць",
+        host="Анастасія Курило", host_role="психологиня-консультантка", host_photo="../assets/img/host-kurylo.webp",
         host_bio="Створює простір без оцінок, де через фарби, образи й розмову можна краще почути себе.",
         poster="event-piznannia",
         q="Простір, де можна <em>почути</em> себе",
@@ -108,7 +111,7 @@ EVENTS = {
         schedule="Суботи, раз на 2 тижні", time="14:00–16:00", start="Старт 12 грудня",
         dates=[("2026-12-12", "14:00", "16:00"), ("2026-12-26", "14:00", "16:00")],
         price="700 грн", price_note="за зустріч", seats=10, seats_word="місць",
-        host="Олександра Байлова", host_role="психологиня та арт-терапевтка", host_photo=None,
+        host="Олександра Байлова", host_role="психологиня та арт-терапевтка", host_photo="../assets/img/host-bailova.webp",
         host_bio="Поєднує кіно, розмову в колі й творчі практики, щоб кожна учасниця могла побачити себе по-новому.",
         poster="event-kino",
         q="Фільм, у якому ви <em>впізнаєте</em> себе",
@@ -234,7 +237,7 @@ def footer():
 """
 
 
-def modal(multi):
+def modal(multi, page=""):
     sel = ""
     if multi:
         opts = "".join(f'<option value="{k}">{E(EVENTS[k]["title"])}</option>' for k in ORDER)
@@ -267,7 +270,7 @@ def modal(multi):
   </div>
  </div>
 </div>
-<script>window.EVENTS={js_events()};</script>
+<script>window.EVENTS={js_events()};window.PAGE="{page}";</script>
 <script src="../assets/events.js" defer></script>
 """
 
@@ -328,7 +331,7 @@ def event_page(slug):
   <div class="sub">{E(e['sub'])}</div>
   <p class="lead">{E(e['lead'])}</p>
   <div class="facts">{''.join(f'<span>{E(f)}</span>' for f in facts)}</div>
-  <div class="seats">🔥 <span><b>{seats_text(e)}</b> <i>· камерна група, поспішайте</i></span></div>
+  <div class="seats" id="book">🔥 <span><b data-seats="{slug}">{seats_text(e)}</b> <i>· камерна група, поспішайте</i></span></div>
   <div class="buy">{price_html}<a class="btn btn-red" href="#" data-reg="{slug}">Забронювати місце</a></div>
  </div>
  {poster_block(e, slug)}
@@ -356,14 +359,14 @@ def event_page(slug):
 <section class="sec final"><div class="wrap">
   <div class="label" style="justify-content:center">Запис відкрито</div>
   <h2 class="t">{E(e['cta'])}</h2>
-  <p>{seats_text(e)} · {E(price)} · {ADDR}, {METRO}</p>
+  <p><span data-seats="{slug}">{seats_text(e)}</span> · {E(price)} · {ADDR}, {METRO}</p>
   <a class="btn btn-red" href="#" data-reg="{slug}" data-date="{first}">Забронювати місце</a>
   <div class="where">Або напишіть у директ <a href="{INSTAGRAM}" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a></div>
 </div></section>
 
 {footer()}
-<div class="sticky"><div class="p">{E(price)}<small>{seats_text(e)}</small></div><a class="btn btn-red" href="#" data-reg="{slug}">Записатися</a></div>
-{modal(False)}</body>
+<div class="sticky"><div class="p">{E(price)}<small data-seats="{slug}">{seats_text(e)}</small></div><a class="btn btn-red" href="#" data-reg="{slug}">Записатися</a></div>
+{modal(False, slug)}</body>
 </html>
 """
 
@@ -401,7 +404,7 @@ def calendar_page():
         rows += f"""  <div class="row" data-date="{d}" data-reg="" data-title="{E(e['title'])}" data-when="{wd}, {tspan(s, en)}" style="--ec:{e['color']}">
     <div class="d">{dd(d)}</div><div class="w"><b>{wd}</b>{tspan(s, en)}</div>
     <div class="ti"><a href="../{k}/"><span class="bar"></span>{E(e['title'])}</a><small>{E(e['kind'])} · {E(e['price'] or 'ціна в директі')}</small></div>
-    <div class="s">🔥 {seats_text(e)}</div>
+    <div class="s">🔥 <span data-seats="{k}">{seats_text(e)}</span></div>
     <a class="btn btn-red btn-sm" href="#" data-reg="{k}" data-date="{d}">Записатися</a>
   </div>
 """
@@ -416,7 +419,7 @@ def calendar_page():
         e = EVENTS[k]
         ds = ", ".join(dd(d) for d, *_ in e["dates"])
         progs += f"""  <a class="prog" href="../{k}/" style="--ec:{e['color']}"><div class="top"><small>{E(e['kind'])}</small><b>{E(e['title'])}</b></div>
-    <div class="bd"><span>{E(e['sub'])}</span><span class="m">{ds} · {e['time']}</span><span>{E(e['price'] or 'Ціна в директі')} · 🔥 {seats_text(e)}</span><span class="go">Детальніше →</span></div></a>
+    <div class="bd"><span>{E(e['sub'])}</span><span class="m">{ds} · {e['time']}</span><span>{E(e['price'] or 'Ціна в директі')} · 🔥 <span data-seats="{k}">{seats_text(e)}</span></span><span class="go">Детальніше →</span></div></a>
 """
     desc = "Календар подій психологічного простору «Метаморфоза» на грудень: групи підтримки, арт-терапія, карта бажань на 2027 і підсумки року. Швидкий запис онлайн."
     return head("Календар подій · грудень — Метаморфоза", desc, "calendar-december", "../") + nav("cal", 'data-reg=""') + f"""
@@ -449,7 +452,7 @@ def calendar_page():
 
 {footer()}
 <div class="sticky"><div class="p">від 700 грн<small>Місць небагато</small></div><a class="btn btn-red" href="#" data-reg="">Записатися</a></div>
-{modal(True)}</body>
+{modal(True, "podii")}</body>
 </html>
 """
 

@@ -35,7 +35,7 @@
   <div class="sub">Пізнавайте себе через кіно й творчість у теплому колі</div>
   <p class="lead">Дивимося короткі фільми, у яких легко впізнати себе, говоримо в колі й перетворюємо відчуття на творчість.</p>
   <div class="facts"><span>📅 Суботи, раз на 2 тижні</span><span>🕒 14:00–16:00</span><span>🌱 Старт 12 грудня</span><span>📍 м. Кловська</span></div>
-  <div class="seats">🔥 <span><b>Лише 10 місць</b> <i>· камерна група, поспішайте</i></span></div>
+  <div class="seats" id="book">🔥 <span><b data-seats="kino">Лише 10 місць</b> <i>· камерна група, поспішайте</i></span></div>
   <div class="buy"><div class="price">700 грн<small>за зустріч</small></div><a class="btn btn-red" href="#" data-reg="kino">Забронювати місце</a></div>
  </div>
  <div class="poster"><img src="../assets/img/event-kino-720.webp" width="720" height="900" fetchpriority="high" alt="Афіша: Кіно про мене у просторі «Метаморфоза»"></div>
@@ -70,7 +70,7 @@
   <div class="themes"><div><i>🔋</i>Коли ресурс на нулі</div><div><i>🧭</i>У пошуках себе</div><div><i>🌷</i>Мені можна бути собою</div><div><i>🛡</i>Мої межі та моє «ні»</div><div><i>🚪</i>Крок у невідоме</div></div>
 </div></section>
 <section class="sec host"><div class="wrap">
-  <div class="ph" aria-hidden="true">ОБ</div>
+  <img class="ph" src="../assets/img/host-bailova.webp" width="220" height="260" loading="lazy" alt="Олександра Байлова">
   <div><div class="label">Ведуча</div><h2>Олександра Байлова</h2><div class="role">психологиня та арт-терапевтка</div>
   <p>Поєднує кіно, розмову в колі й творчі практики, щоб кожна учасниця могла побачити себе по-новому.</p></div>
 </div></section>
@@ -78,7 +78,7 @@
 <section class="sec final"><div class="wrap">
   <div class="label" style="justify-content:center">Запис відкрито</div>
   <h2 class="t">Знайдіть себе в історії на екрані</h2>
-  <p>Лише 10 місць · 700 грн · вул. Первомайського, 5А, м. Кловська</p>
+  <p><span data-seats="kino">Лише 10 місць</span> · 700 грн · вул. Первомайського, 5А, м. Кловська</p>
   <a class="btn btn-red" href="#" data-reg="kino" data-date="2026-12-12">Забронювати місце</a>
   <div class="where">Або напишіть у директ <a href="https://www.instagram.com/metamorphosis_space_kyiv/" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a></div>
 </div></section>
@@ -96,7 +96,7 @@
   <div class="addr">вул. Первомайського, 5А, м. Кловська · <a href="https://www.google.com/maps/search/?api=1&query=%D0%B2%D1%83%D0%BB.+%D0%9F%D0%B5%D1%80%D0%B2%D0%BE%D0%BC%D0%B0%D0%B9%D1%81%D1%8C%D0%BA%D0%BE%D0%B3%D0%BE+5%D0%90+%D0%9A%D0%B8%D1%97%D0%B2" target="_blank" rel="noopener">мапа</a><br><a href="https://www.instagram.com/metamorphosis_space_kyiv/" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a></div>
 </div></footer>
 
-<div class="sticky"><div class="p">700 грн<small>Лише 10 місць</small></div><a class="btn btn-red" href="#" data-reg="kino">Записатися</a></div>
+<div class="sticky"><div class="p">700 грн<small data-seats="kino">Лише 10 місць</small></div><a class="btn btn-red" href="#" data-reg="kino">Записатися</a></div>
 <div class="modal" id="reg" role="dialog" aria-modal="true" aria-labelledby="reg-h">
  <div class="sheet">
   <button class="x" type="button" aria-label="Закрити">×</button>
@@ -125,7 +125,7 @@
   </div>
  </div>
 </div>
-<script>window.EVENTS={"rivnovaha": {"title": "Точка рівноваги", "kind": "Група психологічної підтримки", "host": "Іванна Ромашко", "price": "700 грн", "seatsText": "Лише 8 учасниць у групі", "dates": [{"date": "2026-12-05", "time": "15:00–17:30", "end": "17:30"}, {"date": "2026-12-19", "time": "15:00–17:30", "end": "17:30"}]}, "karta-bazhan": {"title": "Карта бажань на 2027", "kind": "Новорічна зустріч з психологом", "host": "Анастасія Дорошенко", "price": "700 грн", "seatsText": "Лише 6 місць у групі", "dates": [{"date": "2026-12-06", "time": "12:00–14:30", "end": "14:30"}, {"date": "2026-12-20", "time": "12:00–14:30", "end": "14:30"}]}, "piznannia": {"title": "Пізнання себе", "kind": "Арт-терапевтичні зустрічі", "host": "Анастасія Курило", "price": "800 грн", "seatsText": "Лише 8 місць у групі", "dates": [{"date": "2026-12-11", "time": "18:30–20:00", "end": "20:00"}, {"date": "2026-12-25", "time": "18:30–20:00", "end": "20:00"}]}, "kino": {"title": "Кіно про мене", "kind": "Арттерапевтична група", "host": "Олександра Байлова", "price": "700 грн", "seatsText": "Лише 10 місць у групі", "dates": [{"date": "2026-12-12", "time": "14:00–16:00", "end": "16:00"}, {"date": "2026-12-26", "time": "14:00–16:00", "end": "16:00"}]}, "pidsumky": {"title": "Підсумки року", "kind": "Івент з психологом", "host": "", "price": "", "seatsText": "Лише 8 місць у групі", "dates": [{"date": "2026-12-27", "time": "13:00", "end": null}]}};</script>
+<script>window.EVENTS={"rivnovaha": {"title": "Точка рівноваги", "kind": "Група психологічної підтримки", "host": "Іванна Ромашко", "price": "700 грн", "seatsText": "Лише 8 учасниць у групі", "dates": [{"date": "2026-12-05", "time": "15:00–17:30", "end": "17:30"}, {"date": "2026-12-19", "time": "15:00–17:30", "end": "17:30"}]}, "karta-bazhan": {"title": "Карта бажань на 2027", "kind": "Новорічна зустріч з психологом", "host": "Анастасія Дорошенко", "price": "700 грн", "seatsText": "Лише 6 місць у групі", "dates": [{"date": "2026-12-06", "time": "12:00–14:30", "end": "14:30"}, {"date": "2026-12-20", "time": "12:00–14:30", "end": "14:30"}]}, "piznannia": {"title": "Пізнання себе", "kind": "Арт-терапевтичні зустрічі", "host": "Анастасія Курило", "price": "800 грн", "seatsText": "Лише 10 місць у групі", "dates": [{"date": "2026-12-11", "time": "18:30–20:00", "end": "20:00"}, {"date": "2026-12-25", "time": "18:30–20:00", "end": "20:00"}]}, "kino": {"title": "Кіно про мене", "kind": "Арттерапевтична група", "host": "Олександра Байлова", "price": "700 грн", "seatsText": "Лише 10 місць у групі", "dates": [{"date": "2026-12-12", "time": "14:00–16:00", "end": "16:00"}, {"date": "2026-12-26", "time": "14:00–16:00", "end": "16:00"}]}, "pidsumky": {"title": "Підсумки року", "kind": "Івент з психологом", "host": "", "price": "", "seatsText": "Лише 8 місць у групі", "dates": [{"date": "2026-12-27", "time": "13:00", "end": null}]}};window.PAGE="kino";</script>
 <script src="../assets/events.js" defer></script>
 </body>
 </html>
