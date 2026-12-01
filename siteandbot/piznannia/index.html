@@ -6,7 +6,7 @@
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-NLNR1GTT70"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag("js",new Date());gtag("config","G-NLNR1GTT70");</script>
 <title>Пізнання себе — Метаморфоза</title>
-<meta name="description" content="«Пізнання себе» — арт-терапевтичні зустрічі у просторі «Метаморфоза». Пʼятниці раз на 2 тижні, 1,5 години, старт 11 грудня. 800 грн. Можна без досвіду.">
+<meta name="description" content="«Пізнання себе» — арт-терапевтичні зустрічі у просторі «Метаморфоза». Пʼятниці раз на 2 тижні, 18:30–20:00, старт 11 грудня. 800 грн. Можна без досвіду.">
 <meta property="og:title" content="«Пізнання себе» — арт-терапевтичні зустрічі в «Метаморфозі»">
 <meta property="og:description" content="Зупинитися, прислухатися до себе і розплутати те, що всередині. Старт 11 грудня, м. Кловська.">
 <meta property="og:image" content="../images/event-piznannia.webp">
@@ -236,7 +236,7 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
       <p class="ev-lead anim">Арт-терапевтичні зустрічі без оцінок і правильних відповідей. Через фарби, образи й розмову краще зрозуміти, що ви відчуваєте і що вам насправді важливо.</p>
       <div class="ev-facts anim">
         <span class="ev-fact">📅 Пʼятниці, раз на 2 тижні</span>
-        <span class="ev-fact">⏳ 1,5 години</span>
+        <span class="ev-fact">🕡 18:30–20:00</span>
         <span class="ev-fact">🌱 Старт 11 грудня</span>
         <span class="ev-fact">📍 м. Кловська</span>
         <span class="ev-fact">💳 800 грн</span>
@@ -299,16 +299,16 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
   <div class="dates">
     <div class="date-card anim">
       <div class="date-num">11.12</div>
-      <div class="date-meta"><b>Пʼятниця · старт</b>1,5 години</div>
+      <div class="date-meta"><b>Пʼятниця · старт</b>18:30–20:00</div>
       <a class="btn-berry" href="#register" onclick="pickDate('11 грудня')">Записатися</a>
     </div>
     <div class="date-card anim">
       <div class="date-num">25.12</div>
-      <div class="date-meta"><b>Пʼятниця</b>1,5 години</div>
+      <div class="date-meta"><b>Пʼятниця</b>18:30–20:00</div>
       <a class="btn-berry" href="#register" onclick="pickDate('25 грудня')">Записатися</a>
     </div>
   </div>
-  <p class="anim" style="font-size:13px;color:var(--mid);margin:-8px 0 28px">Зустрічі раз на 2 тижні по пʼятницях. Точний час початку підтвердимо під час запису.</p>
+  <p class="anim" style="font-size:13px;color:var(--mid);margin:-8px 0 28px">Зустрічі раз на 2 тижні по пʼятницях, 1,5 години. Відкрита група: можна прийти на будь-яку зустріч.</p>
   <div class="info">
     <div class="info-item anim"><div class="info-k">Де</div><div class="info-v">«Метаморфоза»<small>вул. Первомайського, 5А, м. Кловська · <a href="https://www.google.com/maps/search/?api=1&query=%D0%B2%D1%83%D0%BB.+%D0%9F%D0%B5%D1%80%D0%B2%D0%BE%D0%BC%D0%B0%D0%B9%D1%81%D1%8C%D0%BA%D0%BE%D0%B3%D0%BE+5%D0%90+%D0%9A%D0%B8%D1%97%D0%B2" target="_blank" rel="noopener">на мапі</a></small></div></div>
     <div class="info-item anim"><div class="info-k">Вартість</div><div class="info-v">800 грн<small>за одну зустріч</small></div></div>
@@ -337,8 +337,8 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
       <div class="f-row">
         <label>Оберіть зустріч</label>
         <div class="pick" id="pick">
-          <div class="pick-opt" data-v="11 грудня" role="button" tabindex="0"><b>11.12</b><span>пʼятниця · старт</span></div>
-          <div class="pick-opt" data-v="25 грудня" role="button" tabindex="0"><b>25.12</b><span>пʼятниця</span></div>
+          <div class="pick-opt" data-v="11 грудня" role="button" tabindex="0"><b>11.12</b><span>пʼятниця, 18:30 · старт</span></div>
+          <div class="pick-opt" data-v="25 грудня" role="button" tabindex="0"><b>25.12</b><span>пʼятниця, 18:30</span></div>
         </div>
       </div>
       <div class="f-row"><label for="r-name">Ім'я *</label><input id="r-name" autocomplete="name" placeholder="Як до вас звертатися"></div>
@@ -398,7 +398,7 @@ async function sendReg(){
   if(!name){nameEl.classList.add('err');bad=nameEl;}
   if(bad){bad.focus();alert("Вкажіть, будь ласка, ім'я та контакт, щоб ми могли з вами зв'язатися 🤍");return;}
   const note=document.getElementById('r-note').value.trim();
-  const text=['🎨 Запис на зустріч з сайту','«Пізнання себе» · Метаморфоза (ведуча Анастасія Курило)','','📅 Зустріч: '+sel.dataset.v+' (пт)','👤 Імʼя: '+name,'📱 Контакт: '+contact,'💬 Коментар: '+(note||'—'),'✅ Згоду підтверджено'].join('\n');
+  const text=['🎨 Запис на зустріч з сайту','«Пізнання себе» · Метаморфоза (ведуча Анастасія Курило)','','📅 Зустріч: '+sel.dataset.v+' (пт), 18:30','👤 Імʼя: '+name,'📱 Контакт: '+contact,'💬 Коментар: '+(note||'—'),'✅ Згоду підтверджено'].join('\n');
   btn.textContent='Надсилаємо...';btn.disabled=true;
   try{
     const resp=await fetch('/.netlify/functions/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});

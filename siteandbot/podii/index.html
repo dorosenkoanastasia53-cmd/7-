@@ -198,6 +198,7 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
 .cal-t small{display:block;font-family:var(--sans);font-size:12px;color:var(--light);margin-top:4px}
 .cal-go{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--pine2);font-weight:500;white-space:nowrap}
 .cal-row.past{opacity:.45}
+.cal-foot{text-align:center;font-family:var(--serif);font-style:italic;font-size:22px;color:var(--mid);margin-top:28px}
 .cal-row.past .cal-go::after{content:" · минула"}
 .evs{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 .ev-card{border:1px solid var(--c2);border-radius:10px;overflow:hidden;background:var(--white);display:flex;flex-direction:column;text-decoration:none;color:inherit;transition:transform .25s,box-shadow .25s}
@@ -237,16 +238,24 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
 </nav>
 
 <header class="ev-hero">
-  <div class="ev-hero-inner solo">
+  <div class="ev-hero-inner">
     <div>
-      <div class="ev-month anim">Грудень 2026</div>
+      <div class="ev-month anim">Календар подій · грудень 2026</div>
       <div class="ev-space anim">психологічний простір «Метаморфоза»</div>
       <h1 class="ev-title anim">Події <em>грудня</em></h1>
-      <p class="ev-lead anim">Теплі зустрічі в камерних групах, щоб завершити рік з опорою і ясністю. Записи відкрито, кількість місць обмежена.</p>
+      <div class="ev-sub anim">Затишний кінець року разом</div>
+      <p class="ev-lead anim">Теплі зустрічі в камерних групах, щоб завершити рік з опорою і ясністю. Записи відкрито, місць небагато.</p>
       <div class="ev-facts anim">
         <span class="ev-fact">📍 вул. Первомайського, 5А · м. Кловська</span>
         <span class="ev-fact">💳 від 700 грн за зустріч</span>
       </div>
+      <div class="ev-btns anim">
+        <a class="btn-berry" href="#calendar">Дивитися розклад</a>
+        <a class="btn-ghost" href="https://www.instagram.com/metamorphosis_space_kyiv/" target="_blank" rel="noopener">Запис у директ</a>
+      </div>
+    </div>
+    <div class="ev-poster anim">
+      <img src="../images/calendar-december.webp" alt="Календар подій «Метаморфози» на грудень" width="1080" height="1350" onclick="document.getElementById('lb').classList.add('open')">
     </div>
   </div>
 </header>
@@ -275,7 +284,7 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
       <div class="ev-top img" style="background-image:url('../images/event-piznannia.webp')"><div class="ev-k">Арт-терапевтичні зустрічі · без оцінок</div><div class="ev-n">Пізнання себе</div></div>
       <div class="ev-body">
         <p>Фарби, образи, МАК і розмова в колі, щоб краще зрозуміти, що ви відчуваєте і чого хочете. Для дорослих, можна без досвіду. Веде Анастасія Курило, психологиня-консультантка.</p>
-        <div class="ev-meta"><span>Пʼятниці · раз на 2 тижні</span><span>1,5 години</span><span>Старт 11.12</span><span>800 грн</span></div>
+        <div class="ev-meta"><span>Пʼятниці · раз на 2 тижні</span><span>18:30–20:00</span><span>Старт 11.12</span><span>800 грн</span></div>
         <span class="btn-berry">Детальніше й запис</span>
       </div>
     </a>
@@ -297,13 +306,15 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
     <div class="cal anim">
       <a class="cal-row" data-date="2026-12-05" href="../rivnovaha/?date=5#register"><div class="cal-d">5.12</div><div class="cal-w"><b>Субота</b>15:00–17:30</div><div class="cal-t">Точка рівноваги<small>група підтримки · старт</small></div><div class="cal-go">Записатися →</div></a>
       <a class="cal-row" data-date="2026-12-06" href="../karta-bazhan/?date=6#register"><div class="cal-d">6.12</div><div class="cal-w"><b>Неділя</b>12:00–14:30</div><div class="cal-t">Карта бажань на 2027<small>новорічна зустріч</small></div><div class="cal-go">Записатися →</div></a>
-      <a class="cal-row" data-date="2026-12-11" href="../piznannia/?date=11#register"><div class="cal-d">11.12</div><div class="cal-w"><b>Пʼятниця</b>1,5 години</div><div class="cal-t">Пізнання себе<small>арт-терапевтична зустріч · старт</small></div><div class="cal-go">Записатися →</div></a>
+      <a class="cal-row" data-date="2026-12-11" href="../piznannia/?date=11#register"><div class="cal-d">11.12</div><div class="cal-w"><b>Пʼятниця</b>18:30–20:00</div><div class="cal-t">Пізнання себе<small>арт-терапевтична зустріч · старт</small></div><div class="cal-go">Записатися →</div></a>
       <a class="cal-row" data-date="2026-12-12" href="../kino/?date=12#register"><div class="cal-d">12.12</div><div class="cal-w"><b>Субота</b>14:00–16:00</div><div class="cal-t">Кіно про мене<small>арттерапевтична група · старт</small></div><div class="cal-go">Записатися →</div></a>
       <a class="cal-row" data-date="2026-12-19" href="../rivnovaha/?date=19#register"><div class="cal-d">19.12</div><div class="cal-w"><b>Субота</b>15:00–17:30</div><div class="cal-t">Точка рівноваги<small>група підтримки</small></div><div class="cal-go">Записатися →</div></a>
       <a class="cal-row" data-date="2026-12-20" href="../karta-bazhan/?date=20#register"><div class="cal-d">20.12</div><div class="cal-w"><b>Неділя</b>12:00–14:30</div><div class="cal-t">Карта бажань на 2027<small>новорічна зустріч</small></div><div class="cal-go">Записатися →</div></a>
-      <a class="cal-row" data-date="2026-12-25" href="../piznannia/?date=25#register"><div class="cal-d">25.12</div><div class="cal-w"><b>Пʼятниця</b>1,5 години</div><div class="cal-t">Пізнання себе<small>арт-терапевтична зустріч</small></div><div class="cal-go">Записатися →</div></a>
+      <a class="cal-row" data-date="2026-12-25" href="../piznannia/?date=25#register"><div class="cal-d">25.12</div><div class="cal-w"><b>Пʼятниця</b>18:30–20:00</div><div class="cal-t">Пізнання себе<small>арт-терапевтична зустріч</small></div><div class="cal-go">Записатися →</div></a>
       <a class="cal-row" data-date="2026-12-26" href="../kino/?date=26#register"><div class="cal-d">26.12</div><div class="cal-w"><b>Субота</b>14:00–16:00</div><div class="cal-t">Кіно про мене<small>арттерапевтична група</small></div><div class="cal-go">Записатися →</div></a>
+      <a class="cal-row" data-date="2026-12-27" href="https://www.instagram.com/metamorphosis_space_kyiv/" target="_blank" rel="noopener"><div class="cal-d">27.12</div><div class="cal-w"><b>Неділя</b>13:00</div><div class="cal-t">Підсумки року<small>івент з психологом</small></div><div class="cal-go">Запис у директ →</div></a>
     </div>
+    <p class="cal-foot anim">29–31 грудня — святкові вихідні ✦</p>
   </div>
 </section>
 
@@ -319,6 +330,8 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
   </div>
   <div class="f-copy">© 2026 · Метаморфоза</div>
 </footer>
+
+<div class="lb" id="lb" onclick="this.classList.remove('open')"><img src="../images/calendar-december.webp" alt="Календар подій на грудень"></div>
 
 <script>
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('show');io.unobserve(e.target);}}),{threshold:.12});
