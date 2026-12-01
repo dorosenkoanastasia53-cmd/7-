@@ -1,2 +1,26 @@
 [functions]
   directory = "netlify/functions"
+
+# Короткі адреси для календаря
+[[redirects]]
+  from = "/kalendar"
+  to = "/podii/"
+  status = 301
+[[redirects]]
+  from = "/calendar"
+  to = "/podii/"
+  status = 301
+[[redirects]]
+  from = "/events"
+  to = "/podii/"
+  status = 301
+
+# Кешування стилів, скриптів і картинок
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+[[headers]]
+  for = "/images/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
