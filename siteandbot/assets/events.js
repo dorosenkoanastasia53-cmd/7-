@@ -17,10 +17,18 @@
   var LEFT = {}; // slug -> {left, seats}
 
   function d(iso) { var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function dd2(iso) { var x = d(iso); return x.getDate() + '.' + ('0' + (x.getMonth() + 1)).slice(-2); }
   function isPast(iso) { return d(iso) < today; }
   function human(iso, time) { var x = d(iso); return x.getDate() + ' ' + MON[x.getMonth()] + ' (' + DOW[x.getDay()] + ')' + (time ? ', ' + time : ''); }
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } }
-  function track(e, label) { if (!TRACK) return; try { navigator.sendBeacon(TRACK, new Blob([JSON.stringify({ e: e, label: label || '' })], { type: 'text/plain' })); } catch (x) {} }
+  // статистика в /admin основного сайту: лише події, які він уже приймає; підпис «Події:» відрізняє цей сайт
+  var TAG = CFG.noCors ? 'Події: ' : '';
+  function track(e, label, extra) {
+    if (!TRACK || location.protocol === 'file:') return;
+    var body = { e: e, label: (label ? TAG + label : '').slice(0, 60) };
+    for (var k in extra || {}) body[k] = extra[k];
+    try { navigator.sendBeacon(TRACK, new Blob([JSON.stringify(body)], { type: 'text/plain' })); } catch (x) {}
+  }
   function postJSON(url, body) {
     return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; }); });
@@ -43,13 +51,17 @@
     else { sessionStorage.setItem('mf_src', SRC); sessionStorage.setItem('mf_utm', UTM); }
   } catch (x) {}
   var VISITS = 1; try { VISITS = +localStorage.getItem('mf_visits') + 1; localStorage.setItem('mf_visits', VISITS); } catch (x) {}
+  var newToday = true; try { var dk = new Date().toISOString().slice(0, 10); newToday = localStorage.getItem('mf_seen_ev') !== dk; localStorage.setItem('mf_seen_ev', dk); } catch (x) {}
+  var ADMIN_SRC = SRC.indexOf('Інше') === 0 ? 'Інше' : SRC; // назви джерел, які знає /admin
+  if (CFG.noCors) track('page_view', 'сайт подій', { src: ADMIN_SRC, newVisitor: newToday });
+  var ad = qs.get('utm_content') || qs.get('utm_campaign'); if (ad) track('promo_click', 'реклама ' + ad);
   var PAGE_EV = EV[window.PAGE];
   if (PAGE_EV) {
     ga('view_item', { item_name: PAGE_EV.title, item_category: PAGE_EV.kind, source: SRC });
-    track('page_' + window.PAGE.replace(/-/g, '_'), 'Сторінка «' + PAGE_EV.title + '» · ' + SRC);
+    track('event_open', PAGE_EV.title + ' · ' + SRC);
   } else {
     ga('view_item_list', { item_list_name: 'Календар подій', source: SRC });
-    track('qr_podii', 'Календар подій · ' + SRC);
+    track('qr_podii', 'календар · ' + SRC);
   }
   // глибина прокрутки 25/50/75/100%
   var marks = [25, 50, 75, 100], seenM = {};
@@ -61,7 +73,7 @@
   var since = document.visibilityState === 'visible' ? Date.now() : 0, total = 0, sentT = 0;
   function flushTime() {
     if (since) { total += (Date.now() - since) / 1000; since = 0; }
-    var t = Math.round(total); if (t > sentT + 4) { ga('time_on_page', { seconds: t, page: window.PAGE }); sentT = t; }
+    var t = Math.round(total); if (t > sentT + 4) { ga('time_on_page', { seconds: t, page: window.PAGE }); if (CFG.noCors) track('time', '', { total: Math.min(t, 3600), prev: sentT }); sentT = t; }
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flushTime(); else since = Date.now(); });
   addEventListener('pagehide', flushTime);
@@ -69,8 +81,8 @@
   document.addEventListener('click', function (e) {
     var a = e.target.closest('a'); if (!a) return;
     var h = a.getAttribute('href') || '';
-    if (/instagram\.com/.test(h)) { ga('instagram_click', { page: window.PAGE }); track('instagram_click', 'Сторінки подій'); }
-    else if (/google\.com\/maps/.test(h)) { ga('map_click', { page: window.PAGE }); track('map_click', 'Сторінки подій'); }
+    if (/instagram\.com/.test(h)) { ga('instagram_click', { page: window.PAGE }); track('instagram_click', window.PAGE || 'календар'); }
+    else if (/google\.com\/maps/.test(h)) { ga('map_click', { page: window.PAGE }); track('map_click', window.PAGE || 'календар'); }
     else if (a.closest('.month,.list,.progs')) ga('select_item', { item_name: a.textContent.trim().slice(0, 60), item_list_name: 'Календар' });
   });
 
@@ -120,7 +132,7 @@
   var nameI = modal.querySelector('#reg-name'), contI = modal.querySelector('#reg-contact'), noteI = modal.querySelector('#reg-note');
   var btn = form.querySelector('button[type=submit]');
   var cur = { slug: null, date: null }, formStarted = false;
-  form.addEventListener('input', function () { if (formStarted) return; formStarted = true; ga('form_start', { item_name: EV[cur.slug].title }); });
+  form.addEventListener('input', function () { if (formStarted) return; formStarted = true; ga('form_start', { item_name: EV[cur.slug].title }); track('event_register', 'почали форму · ' + EV[cur.slug].title); });
 
   function renderDates(slug, wanted) {
     var e = EV[slug]; pick.innerHTML = ''; cur.slug = slug; cur.date = null;
@@ -224,7 +236,8 @@
       var ymd = st.getFullYear() + z(st.getMonth() + 1) + z(st.getDate());
       okBox.querySelector('.gcal').href = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(ev.title + ' · Метаморфоза') +
         '&dates=' + ymd + 'T' + z(tm[1]) + tm[2] + '00/' + ymd + 'T' + z(end[0]) + end[1] + '00&ctz=Europe/Kyiv&location=' + encodeURIComponent('вул. Первомайського, 5А, Київ');
-      track('event_book', (wl ? 'Лист очікування: ' : '') + ev.title + ' · ' + when);
+      track('form_submit_event', (wl ? 'очікування · ' : '') + ev.title + ' · ' + dd2(cur.date) + ' · ' + SRC);
+      if (!CFG.noCors) track('event_book', (wl ? 'Лист очікування: ' : '') + ev.title + ' · ' + when);
       ga(wl ? 'join_waitlist' : 'generate_lead', { item_name: ev.title, event_date: cur.date, currency: 'UAH', value: parseInt(ev.price, 10) || 0, source: SRC, utm: UTM });
     }).catch(function () {
       errBox.innerHTML = 'Не вдалося надіслати 😔 Напишіть нам у директ <a href="' + IG + '" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a>, і ми запишемо вас.';
