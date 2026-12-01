@@ -472,7 +472,7 @@ MAIN_SITE = "https://psy-centr-kyiv-morphosis.netlify.app"
 def standalone(text):
     """Окремий сайт подій: календар на головній, абсолютні шляхи, заявки в бот основного сайту."""
     text = text.replace('"../podii/"', '"/"').replace('"../', '"/').replace("url('../", "url('/")
-    cfg = ('window.MF_CFG={send:"%s/.netlify/functions/send",track:"%s/.netlify/functions/api?a=track",api:null,noCors:true};'
+    cfg = ('window.MF_CFG={send:"%s/.netlify/functions/send",track:"%s/.netlify/functions/api?a=track",api:null,noCors:true,site:"podii"};'
            % (MAIN_SITE, MAIN_SITE))
     text = text.replace("<script>window.EVENTS=", "<script>" + cfg + "window.EVENTS=")
     text = text.replace('<div class="addr">', f'<div class="addr"><a href="{MAIN_SITE}/" target="_blank" rel="noopener">Повний сайт центру ↗</a><br>')
