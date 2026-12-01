@@ -112,6 +112,37 @@ export default async (req) => {
   }
 };
 
+// ---------- статистика окремого сайту подій «Метаморфози» (календар і сторінки подій на окремому Netlify-сайті)
+// Зберігається окремо від статистики основного сайту; перегляд: /admin → «Відвідування сайту» → «Сайт подій».
+const PODII_EVENTS = ["page_view", "time", "qr_podii", "event_open", "event_book_click", "event_register", "form_submit_event",
+  "ev_ad", "ev_scroll", "instagram_click", "map_click"];
+const PODII_SOURCES = ["Пряме", "Instagram", "Telegram", "Facebook", "Google", "QR-код", "Інше"];
+function podiiApply(st, body, day) {
+  const e = str(body.e, 40), label = str(body.label, 80) || "—";
+  if (!PODII_EVENTS.includes(e)) return;
+  const d = (st.days[day] ||= { views: 0, visitors: 0, seconds: 0, leads: 0 });
+  if (e === "time") {
+    const total = Math.min(3600, Math.max(0, Math.round(+body.total || 0))), prev = Math.min(total, Math.max(0, Math.round(+body.prev || 0)));
+    d.seconds += total - prev;
+    if (prev > 0) st.timeBuckets[timeBucket(prev)] = Math.max(0, (st.timeBuckets[timeBucket(prev)] || 0) - 1);
+    if (total > 0) st.timeBuckets[timeBucket(total)] = (st.timeBuckets[timeBucket(total)] || 0) + 1;
+  } else if (e === "page_view") {
+    d.views++;
+    if (body.newVisitor) { d.visitors++; const src = PODII_SOURCES.includes(body.src) ? body.src : "Інше"; st.sources[src] = (st.sources[src] || 0) + 1; }
+  } else {
+    if (e === "form_submit_event") d.leads++;
+    const ev = (st.events[e] ||= {}); ev[label] = (ev[label] || 0) + 1;
+  }
+}
+// приймає пачку подій { site: "podii", batch: [...] } — записується одним збереженням
+async function podiiTrack(db, body) {
+  const list = (Array.isArray(body.batch) ? body.batch : [body]).slice(0, 50);
+  const day = today(), key = `podii-analytics-${day.slice(0, 7)}`;
+  const st = (await db.get(key)) || { days: {}, events: {}, sources: {}, timeBuckets: {} };
+  list.forEach((ev) => ev && typeof ev === "object" && podiiApply(st, ev, day));
+  await db.set(key, st);
+}
+
 async function handle(req) {
   const url = new URL(req.url);
   const a = url.searchParams.get("a") || "";
@@ -132,6 +163,7 @@ async function handle(req) {
   }
 
   // ----- статистика відвідувань (анонімно: без IP, без ідентифікаторів — лише лічильники за днями)
+  if (a === "track" && body.site === "podii") { await podiiTrack(db, body); return json({ ok: true }); }
   if (a === "track") {
     const e = str(body.e, 40), label = str(body.label, 60);
     if (!TRACK_EVENTS.includes(e)) return json({ ok: true });
@@ -413,7 +445,8 @@ async function handle(req) {
   if (!isAdmin) return fail(403, "Лише для адміністратора");
   if (a === "analytics") {
     const month = /^\d{4}-\d{2}$/.test(q("month")) ? q("month") : today().slice(0, 7);
-    return json({ ok: true, month, ...((await db.get(`analytics-${month}`)) || { days: {}, events: {}, sources: {} }) });
+    const key = q("scope") === "podii" ? `podii-analytics-${month}` : `analytics-${month}`;   // scope=podii — лише окремий сайт подій
+    return json({ ok: true, month, ...((await db.get(key)) || { days: {}, events: {}, sources: {} }) });
   }
   if (a === "users") {
     const users = (await db.get("users")) || [];

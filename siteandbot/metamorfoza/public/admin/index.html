@@ -534,13 +534,19 @@ const EVENT_NAMES = {
   booking_click: "«Записатися» (меню / картка фахівця)", choose_specialist: "«Обрати фахівця» на головному екрані", first_session_click: "Перша зустріч −20%",
   specialist_open: "Відкрили картку фахівця", slot_pick: "Обрали вільну годину", event_open: "«Детальніше про зустріч»", event_register: "«Зареєструватися» на подію",
   form_submit_psy: "✅ Заявка до психолога", form_submit_event: "✅ Реєстрація на подію", pay_click: "«Оплатити онлайн»",
-  telegram_click: "Telegram", instagram_click: "Instagram", map_click: "Адреса на карті", rent_click: "«Деталі оренди»", promo_click: "Чорна пʼятниця (банер і кнопки акції)", qr_zapys: "QR / посилання /zapys", qr_podii: "QR / посилання /podii", qr_rivnovaha: "Відкрили сторінку «Точка рівноваги»", event_book_click: "«Забронювати місце» на сторінках груп", event_book: "✅ Бронювання на групи (зі сторінок груп)", page_kino: "Відкрили сторінку «Кіно про мене»", page_piznannia: "Відкрили сторінку «Пізнання себе»", page_rivnovaha: "Відкрили сторінку «Точка рівноваги»", page_karta_bazhan: "Відкрили сторінку «Карта бажань»", page_pidsumky: "Відкрили сторінку «Підсумки року»",
+  telegram_click: "Telegram", instagram_click: "Instagram", map_click: "Адреса на карті", rent_click: "«Деталі оренди»", promo_click: "Чорна пʼятниця (банер і кнопки акції)", qr_zapys: "QR / посилання /zapys", qr_podii: "Календар подій /podii", ev_scroll: "Прокрутка", ev_ad: "Реклама (utm)", qr_rivnovaha: "Відкрили сторінку «Точка рівноваги»", event_book_click: "«Забронювати місце» на сторінках груп", event_book: "✅ Бронювання на групи (зі сторінок груп)", page_kino: "Відкрили сторінку «Кіно про мене»", page_piznannia: "Відкрили сторінку «Пізнання себе»", page_rivnovaha: "Відкрили сторінку «Точка рівноваги»", page_karta_bazhan: "Відкрили сторінку «Карта бажань»", page_pidsumky: "Відкрили сторінку «Підсумки року»",
 };
 async function renderVisits() {
   const v = $("#view");
-  v.innerHTML = `<div class="bar"><h2>Відвідування сайту</h2>${monthNav()}</div><div id="vBody">Завантаження…</div>`;
+  const pd = state.visitScope === "podii";
+  v.innerHTML = `<div class="bar"><h2>Відвідування сайту</h2>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm ${pd ? "out" : ""}" data-scope="all">Весь сайт</button><button class="btn sm ${pd ? "" : "out"}" data-scope="podii">Сайт подій</button></div>
+      ${monthNav()}</div><div id="vBody">Завантаження…</div>`;
   bindMonth(renderVisits);
-  const d = await api("analytics", null, { month: state.month });
+  v.querySelectorAll("[data-scope]").forEach((b) => b.addEventListener("click", () => { state.visitScope = b.dataset.scope; renderVisits(); }));
+  const d = await api("analytics", null, { month: state.month, scope: pd ? "podii" : "all" });
+  d.events ||= {}; d.sources ||= {}; d.days ||= {};
+  if (pd) Object.values(d.events).forEach((ev) => Object.keys(ev).forEach((l) => { const k = l.replace(/^Події:\s*/, ""); if (k !== l) { ev[k] = (ev[k] || 0) + ev[l]; delete ev[l]; } }));
   const [y, m] = state.month.split("-").map(Number), n = new Date(y, m, 0).getDate();
   const days = Array.from({ length: n }, (_, i) => { const k = `${state.month}-${pad(i + 1)}`; return { k, day: i + 1, views: 0, visitors: 0, seconds: 0, ...(d.days[k] || {}) }; });
   const dur = (sec) => { sec = Math.round(sec); return sec < 60 ? `${sec} с` : `${Math.floor(sec / 60)} хв ${String(sec % 60).padStart(2, "0")} с`; };
@@ -558,6 +564,16 @@ async function renderVisits() {
       <div><b>${leads}</b><span>заявок і реєстрацій</span></div>
       <div><b>${visitors ? ((leads / visitors) * 100).toFixed(1) : "0"}%</b><span>конверсія у заявку</span></div>
     </div>
+    ${pd ? (() => {
+      const sc = d.events.ev_scroll || {}, opened = sum("views");
+      const steps = [["Відкрили сайт подій", opened], ["Відкрили сторінку події", count("event_open")], ["Натиснули «Записатися»", count("event_book_click")],
+        ["Почали заповнювати форму", count("event_register")], ["✅ Надіслали заявку", count("form_submit_event")]];
+      return `<div class="split"><div class="card"><h3>Воронка запису</h3><div class="bars-list">${steps.map(([k, c]) => `<div><span>${k}<div class="mini"><i style="width:${Math.round((c / Math.max(1, opened)) * 100)}%"></i></div><small>${opened ? Math.round((c / opened) * 100) : 0}% від тих, хто відкрив</small></span><b>${c}</b></div>`).join("")}</div></div>
+        <div><div class="card"><h3>Заявки по подіях</h3><div class="bars-list">${listOf(d.events.form_submit_event || {}, count("form_submit_event"))}</div></div>
+        <div class="card"><h3>Які події відкривають</h3><div class="bars-list">${listOf(d.events.event_open || {}, count("event_open"))}</div></div></div></div>
+        <div class="split"><div class="card"><h3>З якої реклами (utm_content / utm_campaign)</h3><div class="bars-list">${listOf(d.events.ev_ad || {}, count("ev_ad"))}</div><p class="muted" style="margin-top:8px">У рекламі додавайте до посилання <code>?utm_source=ig&amp;utm_content=назва</code></p></div>
+        <div class="card"><h3>Як далеко прокручують</h3><div class="bars-list">${["25%", "50%", "75%", "100%"].filter((k) => sc[k]).map((k) => `<div><span>До ${k} сторінки<div class="mini"><i style="width:${Math.round((sc[k] / Math.max(1, opened)) * 100)}%"></i></div></span><b>${sc[k]}</b></div>`).join("") || `<p class="muted">Ще немає даних</p>`}</div></div></div>`;
+    })() : ""}
     <div class="card"><h3>Відвідувачі по днях</h3>
       <div class="chart" id="vChart">${days.map((x) => `<div class="col" data-tip="${x.day} ${MONTHS[m - 1]}: ${x.visitors} відвідувачів · ${x.views} переглядів"><div class="bar" style="height:${(x.visitors / max) * 100}%"></div>${x === peak && x.visitors ? `<span class="peak">${x.visitors}</span>` : ""}</div>`).join("")}</div>
       <div class="chart-x">${days.map((x) => `<span>${x.day % 5 === 1 ? x.day : ""}</span>`).join("")}</div>
@@ -574,7 +590,7 @@ async function renderVisits() {
         return tot ? order.map((k) => `<div><span>${k}<div class="mini"><i style="width:${Math.round(((tb[k] || 0) / tot) * 100)}%"></i></div></span><b>${tb[k] || 0}</b></div>`).join("") : `<p class="muted">Ще немає даних</p>`;
       })()}</div></div>
       <div class="card"><h3>Звідки приходять</h3><div class="bars-list">${listOf(d.sources, visitors)}</div></div>
-      <div class="card"><h3>Які фахівці цікавлять</h3><div class="bars-list">${listOf(d.events.specialist_open || {}, count("specialist_open"))}</div></div></div>
+      ${pd ? "" : `<div class="card"><h3>Які фахівці цікавлять</h3><div class="bars-list">${listOf(d.events.specialist_open || {}, count("specialist_open"))}</div></div>`}</div>
     </div>
     <p class="muted">Статистика анонімна: без cookies, IP-адрес та імен. Відвідувач рахується один раз на день.</p>`;
   let tip = document.querySelector(".tip");
