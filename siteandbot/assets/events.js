@@ -4,7 +4,12 @@
 // Вільні місця підтягуються наживо з кабінету (api?a=event-seats).
 (function () {
   var EV = window.EVENTS || {};
-  var API = '/.netlify/functions/api', SEND = '/.netlify/functions/send', REGISTER = '/.netlify/functions/register';
+  // window.MF_CFG — для окремого сайту подій: заявки йдуть у функцію send основного сайту «Метаморфози»
+  var CFG = window.MF_CFG || {};
+  var API = CFG.api === undefined ? '/.netlify/functions/api' : CFG.api;      // null — без кабінету й лічильника
+  var SEND = CFG.send || '/.netlify/functions/send';
+  var TRACK = CFG.track === undefined ? API && API + '?a=track' : CFG.track;
+  var REGISTER = CFG.noCors ? null : '/.netlify/functions/register';
   var IG = 'https://www.instagram.com/metamorphosis_space_kyiv/';
   var DOW = ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
   var MON = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
@@ -15,7 +20,7 @@
   function isPast(iso) { return d(iso) < today; }
   function human(iso, time) { var x = d(iso); return x.getDate() + ' ' + MON[x.getMonth()] + ' (' + DOW[x.getDay()] + ')' + (time ? ', ' + time : ''); }
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } }
-  function track(e, label) { try { navigator.sendBeacon(API + '?a=track', new Blob([JSON.stringify({ e: e, label: label || '' })], { type: 'application/json' })); } catch (x) {} }
+  function track(e, label) { if (!TRACK) return; try { navigator.sendBeacon(TRACK, new Blob([JSON.stringify({ e: e, label: label || '' })], { type: 'application/json' })); } catch (x) {} }
   function postJSON(url, body) {
     return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; }); });
@@ -57,7 +62,7 @@
   }
   var slugs = {};
   document.querySelectorAll('[data-seats]').forEach(function (el) { slugs[el.getAttribute('data-seats')] = 1; });
-  Object.keys(slugs).forEach(function (slug) {
+  if (API) Object.keys(slugs).forEach(function (slug) {
     fetch(API + '?a=event-seats&slug=' + encodeURIComponent(slug)).then(function (r) { return r.json(); })
       .then(function (j) { if (j && j.ok && typeof j.left === 'number') { LEFT[slug] = { left: j.left, seats: j.seats }; paintSeats(slug); } })
       .catch(function () {});
@@ -130,7 +135,7 @@
     btn.disabled = true; var lbl = btn.textContent; btn.textContent = 'Надсилаємо…';
 
     // 1) бронь у кабінеті «Метаморфози»
-    var book = waitlist ? Promise.resolve({ ok: false }) :
+    var book = waitlist || !API ? Promise.resolve({ ok: false }) :
       postJSON(API + '?a=event-book', { slug: slug, name: name, contact: contact, option: when + (ev.price ? ' — ' + ev.price : ''), comment: comment })
         .catch(function () { return { ok: false }; });
 
@@ -150,9 +155,13 @@
         stored ? '✅ Запис збережено в кабінеті (/admin → Записи на події)' : '',
         '🔗 ' + page
       ].filter(Boolean).join('\n');
+      if (CFG.noCors) // інший домен: відповідь не прочитати, як на лендингу «Чорна пʼятниця»
+        return fetch(SEND, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ text: text }) })
+          .then(function () { return waitlist; });
       return postJSON(SEND, { text: text })
         .then(function (r) { if (!r.ok) throw 0; })
         .catch(function () { // запасний канал
+          if (!REGISTER) throw 0;
           return postJSON(REGISTER, { event: ev.title, kind: ev.kind, host: ev.host, price: ev.price, date: when, name: name, contact: contact, comment: comment, page: page })
             .then(function (r) { if (!r.ok && !stored) throw 0; });
         })

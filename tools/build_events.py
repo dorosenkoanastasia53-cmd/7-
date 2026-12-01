@@ -14,7 +14,8 @@ import html, json, os, calendar, datetime as dt
 import sys
 # куди писати сторінки: за замовчуванням siteandbot/, або шлях першим аргументом
 # (для сайту «Метаморфози»: python3 tools/build_events.py siteandbot/metamorfoza/public)
-ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "siteandbot")
+_args = [a for a in sys.argv[1:] if not a.startswith("--")]
+ROOT = _args[0] if _args else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "siteandbot")
 INSTAGRAM = "https://www.instagram.com/metamorphosis_space_kyiv/"
 ADDR = "вул. Первомайського, 5А"
 METRO = "м. Кловська"
@@ -465,7 +466,26 @@ def write(rel, text):
     print("✓", rel)
 
 
+MAIN_SITE = "https://psy-centr-kyiv-morphosis.netlify.app"
+
+
+def standalone(text):
+    """Окремий сайт подій: календар на головній, абсолютні шляхи, заявки в бот основного сайту."""
+    text = text.replace('"../podii/"', '"/"').replace('"../', '"/').replace("url('../", "url('/")
+    cfg = ('window.MF_CFG={send:"%s/.netlify/functions/send",track:"%s/.netlify/functions/api?a=track",api:null,noCors:true};'
+           % (MAIN_SITE, MAIN_SITE))
+    text = text.replace("<script>window.EVENTS=", "<script>" + cfg + "window.EVENTS=")
+    text = text.replace('<div class="addr">', f'<div class="addr"><a href="{MAIN_SITE}/" target="_blank" rel="noopener">Повний сайт центру ↗</a><br>')
+    return text
+
+
 if __name__ == "__main__":
-    write("podii/index.html", calendar_page())
-    for k in ORDER:
-        write(f"{k}/index.html", event_page(k))
+    if "--standalone" in sys.argv:
+        # python3 tools/build_events.py <папка> --standalone
+        write("index.html", standalone(calendar_page()))
+        for k in ORDER:
+            write(f"{k}/index.html", standalone(event_page(k)))
+    else:
+        write("podii/index.html", calendar_page())
+        for k in ORDER:
+            write(f"{k}/index.html", event_page(k))
