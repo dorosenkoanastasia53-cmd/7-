@@ -57,9 +57,9 @@ EVENTS = {
         schedule="Неділі, 6 і 20 грудня", time="12:00–14:30", start="2,5 години",
         dates=[("2026-12-06", "12:00", "14:30"), ("2026-12-20", "12:00", "14:30")],
         price="700 грн", price_note="усі матеріали включено", seats=6, seats_word="місць",
-        host="Анастасія Дорошенко", host_role="психологиня, КПТ · МАК", host_photo="../images/img01.jpg",
+        host="Анастасія Дорошенко", host_role="психологиня, КПТ · МАК", host_photo="../assets/img/host-doroshenko.jpg",
         host_bio="Інтегративний підхід: КПТ, МАК, сексологія, сімейна психологія. Дає інструменти, з якими далі можна справлятися самостійно.",
-        host_link="../index.html",
+        host_link="https://www.instagram.com/psy_anastasiia_d/",
         poster="event-wishmap-2027",
         q="Чого ви <em>насправді</em> хочете в новому році?",
         intro=["Цього разу не лише загадаємо бажання, а ще й складемо план, як його здійснити.",
@@ -196,7 +196,7 @@ def head(title, desc, og_img, prefix):
 <meta property="og:type" content="website">
 <meta property="og:title" content="{E(title)}">
 <meta property="og:description" content="{E(desc)}">
-{f'<meta property="og:image" content="{prefix}images/{og_img}.webp">' if og_img else ''}
+{f'<meta property="og:image" content="{prefix}assets/img/{og_img}.webp">' if og_img else ''}
 <meta name="theme-color" content="#23402F">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -275,7 +275,7 @@ def modal(multi):
 def poster_block(e, slug, eager=True):
     attrs = 'fetchpriority="high"' if eager else 'loading="lazy"'
     if e["poster"]:
-        return f"""<div class="poster"><img src="../images/{e['poster']}-720.webp" width="720" height="900" {attrs} alt="Афіша: {E(e['title'])} у просторі «Метаморфоза»"></div>"""
+        return f"""<div class="poster"><img src="../assets/img/{e['poster']}-720.webp" width="720" height="900" {attrs} alt="Афіша: {E(e['title'])} у просторі «Метаморфоза»"></div>"""
     ds = "".join(f'<div><b>{dd(d)}</b><span>{DOW[D(d).weekday()]} · {s}</span></div>' for d, s, en in e["dates"])
     host = f"<br>ведуча — {E(e['host'])},<br>{E(e['host_role'])}" if e["host"] else "<br>веде психолог"
     return f"""<div class="poster"><div class="pcard">
@@ -310,7 +310,7 @@ def event_page(slug):
     if e["host"]:
         ph = (f'<img class="ph" src="{e["host_photo"]}" width="220" height="260" loading="lazy" alt="{E(e["host"])}">' if e["host_photo"]
               else f'<div class="ph" aria-hidden="true">{"".join(w[0] for w in e["host"].split())}</div>')
-        link = f'<a href="{e["host_link"]}">Більше про ведучу →</a>' if e.get("host_link") else ""
+        link = f'<a href="{e["host_link"]}" target="_blank" rel="noopener">Більше про ведучу →</a>' if e.get("host_link") else ""
         host = f"""<section class="sec host"><div class="wrap">
   {ph}
   <div><div class="label">Ведуча</div><h2>{E(e['host'])}</h2><div class="role">{E(e['host_role'])}</div>
@@ -430,7 +430,7 @@ def calendar_page():
   <div class="facts"><span>📍 {ADDR} · {METRO}</span><span>💳 від 700 грн</span><span>👥 6–10 місць у групі</span></div>
   <div class="next" id="next-box" hidden><b></b><span><strong></strong><em style="font-style:normal"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="">Записатися</a></div>
  </div>
- <div class="poster"><img src="../images/calendar-december-720.webp" width="720" height="900" fetchpriority="high" alt="Календар подій «Метаморфози» на грудень"></div>
+ <div class="poster"><img src="../assets/img/calendar-december-720.webp" width="720" height="900" fetchpriority="high" alt="Календар подій «Метаморфози» на грудень"></div>
 </div></section>
 
 <section class="sec"><div class="wrap">

@@ -94,10 +94,19 @@
       website: form.querySelector('.hp input').value
     };
     btn.disabled = true; var lbl = btn.textContent; btn.textContent = 'Надсилаємо…';
-    fetch('/.netlify/functions/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-      .then(function (r) { return r.json().catch(function () { return {}; }); })
-      .then(function (res) {
-        if (!res.ok) throw new Error('fail');
+    function post(url, body) {
+      return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (res) { if (!res.ok) throw new Error('fail'); return res; });
+    }
+    // запасний канал: існуюча функція send (приймає готовий текст)
+    var text = ['🆕 Заявка на подію · сайт «Метаморфози»', '', '🎟 ' + payload.event + ' — ' + payload.kind, '📅 ' + payload.date,
+      payload.price ? '💳 ' + payload.price : '', payload.host ? '👩‍⚕️ Ведуча: ' + payload.host : '', '',
+      '👤 ' + name, '📱 ' + contact, payload.comment ? '💬 ' + payload.comment : '', '', '🔗 ' + payload.page]
+      .filter(function (x, i, a) { return x !== '' || (a[i - 1] !== '' && i > 0); }).join('\n');
+    post('/.netlify/functions/register', payload)
+      .catch(function () { if (payload.website) throw new Error('hp'); return post('/.netlify/functions/send', { text: text }); })
+      .then(function () {
         store('mf_name', name); store('mf_contact', contact);
         form.hidden = true; okBox.hidden = false;
         okBox.querySelector('.when').textContent = e2.title + ', ' + payload.date;

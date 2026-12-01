@@ -1,11 +1,10 @@
 // Netlify-функція: швидка реєстрація на події «Метаморфози».
 // Приймає заявку зі сторінок подій і надсилає її в Telegram-бот сайту «Метаморфоза».
 //
-// Змінні оточення (Netlify → Site configuration → Environment variables):
-//   MORPHOSIS_BOT_TOKEN  — токен бота «Метаморфози» від @BotFather
-//   MORPHOSIS_CHAT_ID    — куди слати заявки: id адміністратора або групи/каналу
-//                          (бот має бути доданий у групу; id групи починається з -100…)
-// Якщо їх не задано, функція використає BOT_TOKEN / ADMIN_CHAT_ID (бот із форми головної).
+// Використовує ті самі змінні оточення Netlify, що вже налаштовані на сайті:
+//   BOT_TOKEN      — токен бота
+//   ADMIN_CHAT_ID  — кому приходять заявки
+// Додатково нічого налаштовувати не треба.
 
 const esc = (s) => String(s || "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
 const cut = (s, n) => String(s || "").trim().slice(0, n);
@@ -23,8 +22,8 @@ function contactLine(c) {
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") return json(405, { ok: false, error: "method" });
 
-  const token = process.env.MORPHOSIS_BOT_TOKEN || process.env.BOT_TOKEN;
-  const chatId = process.env.MORPHOSIS_CHAT_ID || process.env.ADMIN_CHAT_ID;
+  const token = process.env.BOT_TOKEN;
+  const chatId = process.env.ADMIN_CHAT_ID;
   if (!token || !chatId) return json(500, { ok: false, error: "not_configured" });
 
   let d = {};
