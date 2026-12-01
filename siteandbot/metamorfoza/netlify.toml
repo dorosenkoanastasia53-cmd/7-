@@ -17,3 +17,18 @@
   for = "/img/*"
   [headers.values]
     Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+
+# короткі адреси календаря подій
+[[redirects]]
+  from = "/kalendar"
+  to = "/podii/"
+  status = 301
+[[redirects]]
+  from = "/calendar"
+  to = "/podii/"
+  status = 301
