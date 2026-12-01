@@ -62,6 +62,7 @@ const EVENTS = {
   kino: { title: "Відкрита арттерапевтична група «Кіно про мене»", seats: 10, host: "oleksandra" },
   piznannia: { title: "Арт-терапевтичні зустрічі «Пізнання себе»", seats: 10, host: "anastasiia-k" },
   "karta-bazhan": { title: "Створення карти бажань на 2027 рік", seats: 6, host: "anastasiia" },
+  "moi-opory": { title: "Ресурсна зустріч «Мої опори»", seats: 8, host: "yana" },
   pidsumky: { title: "Підсумки року — івент з психологом", seats: 8, host: "" },
 };
 const BOOKING_STATUSES = ["new", "confirmed", "cancelled"];
