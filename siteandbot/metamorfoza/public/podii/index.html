@@ -155,24 +155,37 @@
    <input id="reg-contact" autocomplete="tel" inputmode="text" placeholder="+380… або @нік" required>
    <label class="fl" for="reg-note">Коментар <span style="text-transform:none;color:var(--light)">(необовʼязково)</span></label>
    <input id="reg-note" placeholder="Питання чи побажання">
-   <div class="how-wrap"><label class="fl">Як забронювати</label>
-   <div class="how">
-    <label><input type="radio" name="how" value="pay" checked><span><b>Передоплата 50% зараз <em class="amt"></em></b><small>місце закріплюється за вами одразу після оплати</small></span></label>
-    <label><input type="radio" name="how" value="call"><span><b>Спершу зв'яжіться зі мною</b><small>адміністратор напише, відповість на питання й підтвердить запис</small></span></label>
-   </div></div>
    <div class="hp" aria-hidden="true"><input tabindex="-1" autocomplete="off" name="website"></div>
-   <button class="btn btn-red btn-block" type="submit">Забронювати місце</button>
+   <button class="btn btn-red btn-block" type="submit" data-mode="pay">Забронювати місце</button>
+   <p class="pay-hint"></p>
    <div class="msg-err" hidden></div>
-   <p class="fine">Решту суми оплачуєте на місці. Натискаючи кнопку, ви погоджуєтесь на обробку даних для звʼязку щодо запису.</p>
+   <button class="linkbtn" type="submit" data-mode="call">Маєте питання? Спершу зв'яжіться зі мною, без оплати</button>
+   <p class="fine">Натискаючи кнопку, ви погоджуєтесь на обробку даних для звʼязку щодо запису.</p>
   </form>
-  <div class="ok" hidden>
-   <div class="big">🤍</div>
-   <h3>Заявку прийнято!</h3>
+  <div class="ok step-pay" hidden>
+   <div class="big">💳</div>
+   <h3>Залишився один крок</h3>
    <p class="when"></p>
-   <p class="ok-msg">Ми напишемо вам найближчим часом, щоб підтвердити запис.</p>
-   <div class="paybox" hidden>
-    <a class="btn btn-red btn-block paybtn" href="#" target="_blank" rel="noopener">Оплатити 50%</a>
-    <p class="paynote">Відкриється сторінка оплати за реквізитами (IBAN). Після оплати збережіть квитанцію: адміністратор підтвердить ваше місце.</p>
+   <p class="pay-msg"></p>
+   <a class="btn btn-red btn-block paybtn" href="#" target="_blank" rel="noopener">Відкрити сторінку оплати</a>
+   <button class="btn btn-line btn-block paidbtn" type="button">Я оплатив(ла)</button>
+   <p class="paynote">Оплата за реквізитами (IBAN) відкривається в новій вкладці. Після оплати поверніться сюди й натисніть «Я оплатив(ла)».</p>
+  </div>
+  <div class="ok step-done" hidden>
+   <div class="big">🤍</div>
+   <h3 class="done-h">Щиро дякуємо!</h3>
+   <p class="done-sub">Ваше місце заброньовано</p>
+   <div class="ticket">
+    <div class="t-ev"></div>
+    <div class="t-row"><i>📅</i><span class="t-when"></span></div>
+    <div class="t-row"><i>📍</i><span>Психологічний простір «Метаморфоза»<br>вул. Первомайського, 5А (м. Кловська) · <a href="https://www.google.com/maps/search/?api=1&query=%D0%B2%D1%83%D0%BB.+%D0%9F%D0%B5%D1%80%D0%B2%D0%BE%D0%BC%D0%B0%D0%B9%D1%81%D1%8C%D0%BA%D0%BE%D0%B3%D0%BE+5%D0%90+%D0%9A%D0%B8%D1%97%D0%B2" target="_blank" rel="noopener">мапа</a></span></div>
+   </div>
+   <p class="done-note"></p>
+   <p class="bye">До зустрічі! 🌿</p>
+   <div class="contacts">
+    <small>Якщо щось зміниться або є питання:</small>
+    <a href="https://www.instagram.com/metamorphosis_space_kyiv/" target="_blank" rel="noopener">📸 Instagram @metamorphosis_space_kyiv</a>
+    <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">✈️ Telegram @dorosenkoanastasia50</a>
    </div>
    <a class="gcal" href="#" target="_blank" rel="noopener">📅 Додати в Google Календар</a><br>
    <button class="btn btn-line" type="button" data-close>Готово</button>

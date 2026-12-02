@@ -244,3 +244,21 @@ footer .addr a{color:var(--gold)}
   .seal{left:-4px;width:86px;height:86px}.seal b{font-size:30px}
   .next{flex-wrap:wrap}.next .btn{margin-left:0;width:100%}
 }
+
+/* кроки після бронювання */
+.pay-hint{font-size:12px;color:var(--mid);text-align:center;margin-top:8px}
+.linkbtn{display:block;width:100%;background:none;border:none;color:var(--pine2);font:400 13px var(--sans);text-decoration:underline;cursor:pointer;margin-top:12px;padding:6px}
+.linkbtn[hidden]{display:none}
+.step-pay .btn{margin-top:10px}
+.step-pay .pay-msg{font-size:14px;color:var(--mid);line-height:1.7}
+.ok .done-sub{font-family:var(--serif);font-size:24px;color:var(--pine2);margin:-4px 0 14px;line-height:1.3}
+.ticket{text-align:left;background:var(--cream);border:1px dashed var(--line2);border-radius:10px;padding:14px 16px;margin:6px 0 12px}
+.ticket .t-ev{font-family:var(--serif);font-size:22px;line-height:1.2;margin-bottom:8px}
+.t-row{display:flex;gap:10px;font-size:14px;line-height:1.55;margin-top:6px}
+.t-row i{font-style:normal}
+.t-row a{color:var(--berry)}
+.done-note{font-size:13px!important}
+.bye{font-family:var(--serif);font-size:24px!important;color:var(--dark)!important;margin:6px 0 10px!important}
+.contacts{display:flex;flex-direction:column;gap:6px;align-items:center;font-size:14px;margin-bottom:6px}
+.contacts small{color:var(--light);font-size:12px}
+.contacts a{color:var(--pine2);text-decoration:none}
