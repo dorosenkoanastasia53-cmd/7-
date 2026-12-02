@@ -157,7 +157,7 @@
   var nameI = modal.querySelector('#reg-name'), contI = modal.querySelector('#reg-contact'), noteI = modal.querySelector('#reg-note');
   var btn = form.querySelector('button[type=submit]');
   var formStarted = false;
-  form.addEventListener('change', function (e) { if (e.target.name === 'how') { var hw = modal.querySelector('.how-wrap'); if (hw) hw.dataset.touched = '1'; } });
+  form.addEventListener('change', function (e) { if (e.target.name === 'how') { var hw = modal.querySelector('.how-wrap'); if (hw) hw.dataset.touched = '1'; submitLabel(); } });
   form.addEventListener('input', function () { if (formStarted) return; formStarted = true; ga('form_start', { item_name: EV[cur.slug].title }); track('event_register', EV[cur.slug].title); });
 
   function renderDates(slug, wanted) {
@@ -185,7 +185,6 @@
     cur.date = iso;
     pick.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === iso ? 'true' : 'false'); });
     var e = EV[cur.slug], full = iso && isFull(cur.slug, iso);
-    btn.textContent = full ? 'Записатися в лист очікування' : 'Забронювати місце';
     // передоплата 50% — лише коли на дату є місця
     var half = Math.round((parseInt(e.price, 10) || 0) / 2), hw = modal.querySelector('.how-wrap');
     if (hw) {
@@ -197,6 +196,14 @@
     }
     var note = modal.querySelector('.full-note');
     if (note) note.hidden = !full;
+    submitLabel();
+  }
+  // підпис кнопки: людина одразу бачить, що після заявки відкриється оплата
+  function submitLabel() {
+    if (!cur.slug) return;
+    var full = cur.date && isFull(cur.slug, cur.date), p = form.querySelector('input[name=how][value=pay]');
+    var pay = p && p.checked && !p.closest('label').hidden && !!EV[cur.slug].pay;
+    btn.textContent = full ? 'Записатися в лист очікування' : pay ? 'Забронювати й перейти до оплати' : 'Забронювати місце';
   }
   function open(slug, date) {
     form.hidden = false; okBox.hidden = true; errBox.hidden = true;
@@ -278,12 +285,19 @@
       form.hidden = true; okBox.hidden = false;
       var payNow = how === 'pay' && !wl;
       okBox.querySelector('h3').textContent = wl ? 'Ви в листі очікування' : payNow ? 'Залишився один крок' : 'Заявку прийнято!';
-      okBox.querySelector('.ok-msg').textContent = payNow ? 'Внесіть передоплату 50%, щоб закріпити місце. Решту оплатите на зустрічі.' : 'Ми напишемо вам найближчим часом, щоб підтвердити запис.';
+      okBox.querySelector('.ok-msg').textContent = payNow ? 'Заявку прийнято! Переходимо на сторінку оплати передоплати 50%' + (half ? ' (' + half + ' грн)' : '') + '… Решту оплатите на зустрічі.' : 'Ми напишемо вам найближчим часом, щоб підтвердити запис.';
       var pb = okBox.querySelector('.paybox'); pb.hidden = !payNow;
       if (payNow) {
-        var a = pb.querySelector('.paybtn'); a.href = ev.pay;
+        var a = pb.querySelector('.paybtn'); a.href = ev.pay; a.target = '_self';
         a.textContent = 'Оплатити ' + (half ? half + ' грн ' : '') + '(50%)';
-        a.onclick = function () { ga('add_payment_info', { item_name: ev.title, currency: 'UAH', value: half }); track('pay_click', ev.title); setTimeout(flushTrack, 0); };
+        var paid = false, goPay = function (auto) {
+          if (paid) return; paid = true;
+          ga('add_payment_info', { item_name: ev.title, currency: 'UAH', value: half, auto: !!auto }); track('pay_click', ev.title); flushTrack();
+        };
+        a.onclick = function () { goPay(false); };
+        pb.querySelector('.paynote').textContent = 'Якщо сторінка оплати не відкрилась сама, натисніть кнопку. Після оплати збережіть квитанцію: адміністратор підтвердить ваше місце.';
+        // автоматичний перехід на оплату в цій же вкладці (не блокується браузером)
+        setTimeout(function () { goPay(true); location.href = ev.pay; }, 1500);
       }
       okBox.querySelector('.when').textContent = ev.title + ', ' + when;
       var st = d(cur.date), tm = (dt.time.match(/(\d{1,2}):(\d{2})/) || [0, '12', '00']);
