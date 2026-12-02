@@ -262,3 +262,6 @@ footer .addr a{color:var(--gold)}
 .contacts{display:flex;flex-direction:column;gap:6px;align-items:center;font-size:14px;margin-bottom:6px}
 .contacts small{color:var(--light);font-size:12px}
 .contacts a{color:var(--pine2);text-decoration:none}
+.callgo{margin-top:10px!important}
+.call-hint{font-size:12px;color:var(--light);text-align:center;margin-top:6px}
+.call-hint[hidden],.callgo[hidden]{display:none!important}

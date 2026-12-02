@@ -9,7 +9,7 @@
 логіка реєстрації: siteandbot/assets/events.js,
 відправка в бот: siteandbot/netlify/functions/register.js
 """
-import html, json, os, calendar, datetime as dt
+import html, json, os, calendar, datetime as dt, hashlib
 
 import sys
 # куди писати сторінки: за замовчуванням siteandbot/, або шлях першим аргументом
@@ -194,6 +194,13 @@ DOW = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"]
 DOW_FULL = ["Понеділок", "Вівторок", "Середа", "Четвер", "Пʼятниця", "Субота", "Неділя"]
 MON = ["", "січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"]
 E = html.escape
+_ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "siteandbot", "assets")
+
+
+def ver(name):
+    """Версія файлу за вмістом: змінився файл — змінилась адреса, телефон не візьме стару копію з памʼяті."""
+    with open(os.path.join(_ASSETS, name), "rb") as f:
+        return hashlib.md5(f.read()).hexdigest()[:10]
 
 
 def D(iso):
@@ -238,7 +245,7 @@ def head(title, desc, og_img, prefix):
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{prefix}assets/events.css">
+<link rel="stylesheet" href="{prefix}assets/events.css?v={ver("events.css")}">
 <script async src="https://www.googletagmanager.com/gtag/js?id={GA}"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag("js",new Date());gtag("config","{GA}");</script>
 </head>
@@ -291,10 +298,11 @@ def modal(multi, page=""):
    <label class="fl" for="reg-note">Коментар <span style="text-transform:none;color:var(--light)">(необовʼязково)</span></label>
    <input id="reg-note" placeholder="Питання чи побажання">
    <div class="hp" aria-hidden="true"><input tabindex="-1" autocomplete="off" name="website"></div>
-   <button class="btn btn-red btn-block" type="submit" data-mode="pay">Забронювати місце</button>
+   <a class="btn btn-red btn-block paygo" href="#" target="_blank" rel="noopener" data-mode="pay">Забронювати місце</a>
    <p class="pay-hint"></p>
    <div class="msg-err" hidden></div>
-   <button class="linkbtn" type="submit" data-mode="call">Маєте питання? Спершу зв'яжіться зі мною, без оплати</button>
+   <button class="btn btn-line btn-block callgo" type="button" data-mode="call">Спершу зв'яжіться зі мною (без оплати)</button>
+   <p class="call-hint">Адміністратор напише вам, відповість на питання й підтвердить запис</p>
    <p class="fine">Натискаючи кнопку, ви погоджуєтесь на обробку даних для звʼязку щодо запису.</p>
   </form>
   <div class="ok step-pay" hidden>
@@ -328,7 +336,7 @@ def modal(multi, page=""):
  </div>
 </div>
 <script>window.EVENTS={js_events()};window.PAGE="{page}";</script>
-<script src="../assets/events.js" defer></script>
+<script src="../assets/events.js?v={ver("events.js")}" defer></script>
 """
 
 
