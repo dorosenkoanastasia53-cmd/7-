@@ -495,35 +495,61 @@ async function renderBookings() {
   const active = d.bookings.filter((b) => b.status !== "cancelled");
   const order = { new: 0, confirmed: 1, cancelled: 2 };
   const list = [...d.bookings].sort((a, b) => order[a.status] - order[b.status] || b.created.localeCompare(a.created));
-  $("#bkBody").innerHTML = `<div class="stat">
-      <div><b>${d.left}</b><span>вільних місць з ${d.seats}</span></div>
+  const DOWS = ["нд", "пн", "вт", "ср", "чт", "пт", "сб"];
+  const dlab = (k) => { if (!k) return "без дати"; const x = new Date(k + "T12:00:00"); return `${x.getDate()}.${pad(x.getMonth() + 1)} (${DOWS[x.getDay()]})`; };
+  const dkeys = Object.keys(d.dates || {});
+  state.bkDate = dkeys.includes(state.bkDate) || state.bkDate === "" ? state.bkDate : "";
+  const shown = state.bkDate ? list.filter((b) => b.date === state.bkDate) : list;
+  $("#bkBody").innerHTML = `<div class="card"><h3>Місця по датах</h3>
+      <table class="list"><tr><th>Дата</th><th>Зайнято</th><th>Вільно</th><th>Усього місць</th><th></th></tr>${dkeys.map((k) => { const x = d.dates[k]; return `<tr${x.past ? ' style="opacity:.5"' : ""}>
+        <td><b>${dlab(k)}</b>${x.past ? ' <span class="muted">минула</span>' : ""}</td><td>${x.taken}</td><td><b style="color:${x.left ? "inherit" : "#b3261e"}">${x.left ? x.left : "немає"}</b></td>
+        <td><input type="number" min="${x.taken}" max="500" value="${x.seats}" data-seatdate="${k}" style="width:80px"></td>
+        <td><button class="btn sm" data-saveseats="${k}">Зберегти</button></td></tr>`; }).join("")}</table>
+      <p class="muted" style="margin-top:8px">Сайт не прийме бронювання, якщо на дату не лишилось місць. Менше, ніж уже зайнято, поставити не можна. Скасований запис звільняє місце.</p>
+    </div>
+    <div class="stat">
+      <div><b>${d.left}</b><span>вільних місць з ${d.seats} на найближчу дату (${dlab(d.next)})</span></div>
       <div><b>${d.bookings.filter((b) => b.status === "new").length}</b><span>нових (чекають підтвердження)</span></div>
       <div><b>${d.bookings.filter((b) => b.status === "confirmed").length}</b><span>підтверджено</span></div>
       <div><b>${d.bookings.filter((b) => b.status === "cancelled").length}</b><span>скасовано</span></div>
     </div>
-    <div class="card"><h3>${esc(d.title)}</h3>
-      ${list.length ? `<table class="list"><tr><th>Учасниця</th><th>Що обрала</th><th>Статус</th><th></th></tr>${list.map((b) => `<tr>
+    <div class="card"><div class="bar" style="margin:0 0 8px"><h3 style="margin:0">${esc(d.title)}</h3>
+      <select id="bkDateSel"><option value="">Усі дати</option>${dkeys.map((k) => `<option value="${k}" ${k === state.bkDate ? "selected" : ""}>${dlab(k)}</option>`).join("")}</select></div>
+      ${shown.length ? `<table class="list"><tr><th>Учасниця</th><th>Дата</th><th>Що обрала</th><th>Статус</th><th></th></tr>${shown.map((b) => `<tr>
         <td>${esc(b.name)}${b.people > 1 ? " +1" : ""}<div class="muted">${esc(b.contact)}${b.comment ? " · " + esc(b.comment) : ""}</div><div class="muted">${new Date(b.created).toLocaleDateString("uk-UA")} · ${esc(b.source || "")}</div></td>
+        <td><select data-movedate="${b.id}" style="min-width:110px">${b.date ? "" : '<option value="">без дати</option>'}${dkeys.map((k) => `<option value="${k}" ${k === b.date ? "selected" : ""}>${dlab(k)}</option>`).join("")}</select></td>
         <td>${esc(b.option || "—")}</td>
         <td><span class="tag ${BK_STATUS[b.status][1]}">${BK_STATUS[b.status][0]}</span></td>
         <td><div class="row">${b.status !== "confirmed" ? `<button class="btn sm" data-st="confirmed" data-id="${b.id}">Підтвердити</button>` : ""}${b.status !== "cancelled" ? `<button class="btn danger sm" data-st="cancelled" data-id="${b.id}">Скасувати</button>` : `<button class="btn out sm" data-st="new" data-id="${b.id}">Відновити</button>`}</div></td></tr>`).join("")}</table>`
       : `<p class="muted">Записів ще немає. Вони зʼявляться тут, щойно хтось забронює місце на сайті, або додайте запис вручну.</p>`}
     </div>
     <p class="muted">Вільні місця на сайті рахуються автоматично: нові й підтверджені записи займають місце, скасовані — звільняють.</p>`;
+  const ds = $("#bkDateSel"); if (ds) ds.addEventListener("change", () => { state.bkDate = ds.value; renderBookings(); });
+  $("#bkBody").addEventListener("change", async (e) => {
+    const m = e.target.closest("[data-movedate]"); if (!m || !m.value) return;
+    try { await api("event-booking-save", { slug: state.evSlug, id: m.dataset.movedate, date: m.value }); renderBookings(); } catch (err) { alert(err.message); renderBookings(); }
+  });
   $("#bkBody").addEventListener("click", async (e) => {
+    const sv = e.target.closest("[data-saveseats]");
+    if (sv) {
+      const inp = $(`[data-seatdate="${sv.dataset.saveseats}"]`);
+      try { await api("event-seats-save", { slug: state.evSlug, date: sv.dataset.saveseats, seats: +inp.value }); renderBookings(); } catch (err) { alert(err.message); }
+      return;
+    }
     const b = e.target.closest("[data-st]"); if (!b) return;
     if (b.dataset.st === "cancelled" && !confirm("Скасувати цей запис? Місце звільниться.")) return;
     try { await api("event-booking-save", { slug: state.evSlug, id: b.dataset.id, status: b.dataset.st }); renderBookings(); } catch (err) { alert(err.message); }
   });
   $("#bkAdd").addEventListener("click", () => {
     openModal(`<h3>Новий запис</h3>
+      <label>Дата<select id="nbDate">${dkeys.filter((k) => !d.dates[k].past).map((k) => `<option value="${k}" ${k === state.bkDate ? "selected" : ""}>${dlab(k)} — вільно ${d.dates[k].left}</option>`).join("")}</select></label>
       <label>Імʼя<input id="nbName"></label><label>Контакт (Telegram / телефон)<input id="nbContact"></label>
       <label>Що обрала<input id="nbOpt" placeholder="напр. Перший візит / Пакет 6 зустрічей"></label>
       <label>Статус<select id="nbSt"><option value="confirmed">Підтверджено</option><option value="new">Нова</option></select></label>
       <label>Коментар<input id="nbCom"></label>
       <div class="row"><button class="btn" id="nbSave">Додати</button><button class="btn out" onclick="closeModal()">Скасувати</button></div><div id="nbMsg"></div>`);
     $("#nbSave").addEventListener("click", async () => {
-      try { await api("event-booking-save", { slug: state.evSlug, name: $("#nbName").value, contact: $("#nbContact").value, option: $("#nbOpt").value, status: $("#nbSt").value, comment: $("#nbCom").value }); closeModal(); renderBookings(); }
+      try { await api("event-booking-save", { slug: state.evSlug, date: $("#nbDate").value, name: $("#nbName").value, contact: $("#nbContact").value, option: $("#nbOpt").value, status: $("#nbSt").value, comment: $("#nbCom").value }); closeModal(); renderBookings(); }
       catch (err) { toast($("#nbMsg"), err.message); }
     });
   });

@@ -15,19 +15,36 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 
 // ---------- сховище: Netlify Blobs на сайті, папка на диску — для локальної перевірки
+const LOCAL_LOCKS = {};
 async function openStore() {
   if (process.env.LOCAL_STORE_DIR) {
     const dir = process.env.LOCAL_STORE_DIR;
     await fs.mkdir(dir, { recursive: true });
     const file = (k) => path.join(dir, k.replace(/[^\w.-]/g, "_") + ".json");
-    return {
-      get: async (k) => { try { return JSON.parse(await fs.readFile(file(k), "utf8")); } catch { return null; } },
-      set: async (k, v) => fs.writeFile(file(k), JSON.stringify(v)),
-    };
+    const get = async (k) => { try { return JSON.parse(await fs.readFile(file(k), "utf8")); } catch { return null; } };
+    const set = async (k, v) => fs.writeFile(file(k), JSON.stringify(v));
+    // атомарна зміна в межах процесу (для локальної перевірки)
+    const update = (k, fn) => (LOCAL_LOCKS[k] = (LOCAL_LOCKS[k] || Promise.resolve()).catch(() => {}).then(async () => { const v = fn(await get(k)); if (v !== undefined) await set(k, v); }));
+    return { get, set, update };
   }
   const { getStore } = await import("@netlify/blobs");
   const store = getStore({ name: "metamorfoza", consistency: "strong" });
-  return { get: (k) => store.get(k, { type: "json" }), set: (k, v) => store.setJSON(k, v) };
+  // атомарна зміна: читаємо з ETag і пишемо лише якщо ніхто не змінив запис між читанням і записом; інакше повторюємо.
+  // fn(поточне значення) повертає нове значення або undefined (нічого не писати).
+  async function update(k, fn) {
+    for (let i = 0; i < 12; i++) {
+      const cur = await store.getWithMetadata(k, { type: "json" });
+      const v = fn(cur ? cur.data : null);
+      if (v === undefined) return;
+      // немає мітки версії (не повинно траплятися) — пишемо як раніше, щоб бронювання не зламалось
+      if (cur && !cur.etag) { await store.setJSON(k, v); return; }
+      const r = await store.setJSON(k, v, cur ? { onlyIfMatch: cur.etag } : { onlyIfNew: true });
+      if (r && r.modified !== false) return;
+      await new Promise((ok) => setTimeout(ok, 30 + Math.random() * 120));
+    }
+    throw new Error("Сховище зайняте, спробуйте ще раз");
+  }
+  return { get: (k) => store.get(k, { type: "json" }), set: (k, v) => store.setJSON(k, v), update };
 }
 
 // ---------- початкові дані (супер-адмін може змінити в розділі «Налаштування»)
@@ -57,16 +74,33 @@ const TIME_BUCKETS = ["до 10 с", "10–30 с", "30 с – 1 хв", "1–3 х�
 const timeBucket = (s) => TIME_BUCKETS[s < 10 ? 0 : s < 30 ? 1 : s < 60 ? 2 : s < 180 ? 3 : s < 600 ? 4 : 5];
 const SOURCES = ["Пряме", "Instagram", "Telegram", "Facebook", "Google", "QR-код", "Інше"];
 // події із записом через сайт: slug → назва, кількість місць, ведуча (id фахівця)
+// seats — кількість місць за замовчуванням на КОЖНУ дату; змінити можна в /admin → «Записи на події» (зберігається в "event-seats")
 const EVENTS = {
-  rivnovaha: { title: "Група психологічної підтримки «Точка рівноваги»", seats: 8, host: "ivanna" },
-  kino: { title: "Відкрита арттерапевтична група «Кіно про мене»", seats: 10, host: "oleksandra" },
-  piznannia: { title: "Арт-терапевтичні зустрічі «Пізнання себе»", seats: 10, host: "anastasiia-k" },
-  "karta-bazhan": { title: "Створення карти бажань на 2027 рік", seats: 6, host: "anastasiia" },
-  "moi-opory": { title: "Ресурсна зустріч «Мої опори»", seats: 8, host: "yana" },
-  pidsumky: { title: "Підсумки року — івент з психологом", seats: 8, host: "" },
+  rivnovaha: { title: "Група психологічної підтримки «Точка рівноваги»", seats: 8, host: "ivanna", dates: ["2026-12-05", "2026-12-19"] },
+  kino: { title: "Відкрита арттерапевтична група «Кіно про мене»", seats: 8, host: "oleksandra", dates: ["2026-12-12", "2026-12-26"] },
+  piznannia: { title: "Арт-терапевтичні зустрічі «Пізнання себе»", seats: 8, host: "anastasiia-k", dates: ["2026-12-11", "2026-12-25"] },
+  "karta-bazhan": { title: "Створення карти бажань на 2027 рік", seats: 6, host: "anastasiia", dates: ["2026-12-06", "2026-12-20"] },
+  "moi-opory": { title: "Ресурсна зустріч «Мої опори»", seats: 8, host: "yana", dates: ["2026-12-13"] },
+  pidsumky: { title: "Підсумки року — івент з психологом", seats: 8, host: "", dates: ["2026-12-27"] },
 };
 const BOOKING_STATUSES = ["new", "confirmed", "cancelled"];
-const takenSeats = (list) => list.filter((b) => b.status !== "cancelled").reduce((t, b) => t + (b.people || 1), 0);
+const active = (b) => b.status !== "cancelled";
+const takenSeats = (list) => list.filter(active).reduce((t, b) => t + (b.people || 1), 0);
+// ---------- місця по датах
+const UA_MON = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
+const dayLabel = (d) => `${+d.slice(8, 10)} ${UA_MON[+d.slice(5, 7) - 1]}`;
+// дата запису: поле date, а для старих записів — з тексту «12 грудня (сб) …»
+const bookingDate = (b, ev) => (b.date && ev.dates.includes(b.date) ? b.date : ev.dates.find((d) => new RegExp(`(^|\\D)${dayLabel(d)}`).test(b.option || "")) || "");
+const takenOn = (list, ev, date) => list.filter((b) => active(b) && bookingDate(b, ev) === date).reduce((t, b) => t + (b.people || 1), 0);
+const seatsMap = async (db) => (await db.get("event-seats")) || {};
+const capOf = (sm, slug, date) => { const o = sm[slug] || {}, v = o[date] ?? o.all ?? EVENTS[slug].seats; return Math.max(0, Math.round(+v || 0)); };
+const nextDate = (ev) => ev.dates.find((d) => d >= today()) || ev.dates[ev.dates.length - 1];
+function seatsInfo(sm, slug, list) {
+  const ev = EVENTS[slug], dates = {};
+  ev.dates.forEach((d) => { const seats = capOf(sm, slug, d); dates[d] = { seats, taken: takenOn(list, ev, d), left: Math.max(0, seats - takenOn(list, ev, d)), past: d < today() }; });
+  const n = nextDate(ev);
+  return { seats: dates[n].seats, left: dates[n].left, next: n, dates, defaultSeats: capOf(sm, slug, "all") };
+}
 
 const SERVICES = { diag: "Діагностична сесія", consult: "Консультація", pair: "Парна / сімейна сесія", mak: "МАК-сесія", other: "Інше" };
 
@@ -105,12 +139,19 @@ function verify(token) {
 }
 
 // ---------- обробник
+// публічні дії, які може викликати окремий сайт подій з іншого домену
+const CORS_ACTIONS = ["event-seats", "event-book", "track"];
 export default async (req) => {
-  try { return await handle(req); }
+  const cors = CORS_ACTIONS.includes(new URL(req.url).searchParams.get("a") || "");
+  if (cors && req.method === "OPTIONS") return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400" } });
+  let res;
+  try { res = await handle(req); }
   catch (e) {
     console.error(e);
-    return fail(500, e.message === "AUTH_SECRET is not configured" ? "Сервер не налаштований: додайте AUTH_SECRET у Netlify" : "Помилка сервера");
+    res = fail(500, e.message === "AUTH_SECRET is not configured" ? "Сервер не налаштований: додайте AUTH_SECRET у Netlify" : "Помилка сервера");
   }
+  if (cors) res.headers.set("Access-Control-Allow-Origin", "*");
+  return res;
 };
 
 // ---------- статистика окремого сайту подій «Метаморфози» (календар і сторінки подій на окремому Netlify-сайті)
@@ -192,23 +233,37 @@ async function handle(req) {
   }
 
   // ----- записи на події: публічно — лише кількість вільних місць і створення заявки
+  // вільні місця: ?slug=<подія> або ?slug=all (усі події одним запитом); місця рахуються окремо на кожну дату
   if (a === "event-seats") {
-    const ev = EVENTS[q("slug")];
-    if (!ev) return fail(404, "Подію не знайдено");
-    const list = (await db.get(`bookings-event-${q("slug")}`)) || [];
-    return json({ ok: true, seats: ev.seats, left: Math.max(0, ev.seats - takenSeats(list)) });
+    const sm = await seatsMap(db);
+    if (q("slug") === "all") {
+      const events = {};
+      for (const slug of Object.keys(EVENTS)) events[slug] = seatsInfo(sm, slug, (await db.get(`bookings-event-${slug}`)) || []);
+      return json({ ok: true, events });
+    }
+    if (!EVENTS[q("slug")]) return fail(404, "Подію не знайдено");
+    return json({ ok: true, ...seatsInfo(sm, q("slug"), (await db.get(`bookings-event-${q("slug")}`)) || []) });
   }
   if (a === "event-book") {
     const slug = str(body.slug, 40), ev = EVENTS[slug];
     if (!ev) return fail(404, "Подію не знайдено");
     const name = str(body.name, 80), contact = str(body.contact, 80);
     if (!name || !contact) return fail(400, "Вкажіть імʼя та контакт");
-    const key = `bookings-event-${slug}`, list = (await db.get(key)) || [];
+    const date = ev.dates.includes(body.date) ? body.date : nextDate(ev);
+    if (date < today()) return fail(400, "Ця дата вже минула");
+    const key = `bookings-event-${slug}`, cap = capOf(await seatsMap(db), slug, date);
     const people = body.plus1 ? 2 : 1;
-    if (ev.seats - takenSeats(list) < people) return fail(409, "На жаль, місць уже немає — залиште заявку в лист очікування через Telegram.");
-    list.push({ id: uid(), name, contact, people, option: str(body.option, 120), comment: str(body.comment, 300), status: "new", source: "сайт", created: new Date().toISOString() });
-    await db.set(key, list);
-    return json({ ok: true, left: Math.max(0, ev.seats - takenSeats(list)) });
+    // атомарно: перевірка місць і запис в одній операції — більше, ніж є, не продамо навіть при одночасних заявках
+    let left = -1;
+    await db.update(key, (list) => {
+      list = list || [];
+      if (cap - takenOn(list, ev, date) < people) { left = -1; return undefined; }
+      list.push({ id: uid(), date, name, contact, people, option: str(body.option, 120), comment: str(body.comment, 300), status: "new", source: "сайт", created: new Date().toISOString() });
+      left = Math.max(0, cap - takenOn(list, ev, date));
+      return list;
+    });
+    if (left < 0) return fail(409, "На цю дату місць уже немає. Оберіть іншу дату або запишіться в лист очікування.");
+    return json({ ok: true, date, left });
   }
 
   // ----- вхід
@@ -421,24 +476,47 @@ async function handle(req) {
     const slug = str(q("slug") || body.slug, 40), ev = EVENTS[slug];
     if (!ev) return fail(404, "Подію не знайдено");
     if (!isAdmin && me.specialistId !== ev.host) return fail(403, "Немає доступу");
-    const key = `bookings-event-${slug}`, list = (await db.get(key)) || [];
+    const key = `bookings-event-${slug}`, sm = await seatsMap(db);
     if (a === "event-booking-save") {
-      const old = body.id ? list.find((b) => b.id === body.id) : null;
-      if (body.id && !old) return fail(404, "Запис не знайдено");
-      const status = BOOKING_STATUSES.includes(body.status) ? body.status : old ? old.status : "confirmed";
-      const people = body.people === 2 || body.people === "2" ? 2 : 1;
-      const wasActive = old && old.status !== "cancelled", willBeActive = status !== "cancelled";
-      const need = (willBeActive ? people : 0) - (wasActive ? old.people || 1 : 0);
-      if (need > 0 && ev.seats - takenSeats(list) < need) return fail(409, "Немає вільних місць");
-      if (old) Object.assign(old, { status, people, ...(body.name != null ? { name: str(body.name, 80) } : {}), ...(body.contact != null ? { contact: str(body.contact, 80) } : {}),
-        ...(body.option != null ? { option: str(body.option, 120) } : {}), ...(body.comment != null ? { comment: str(body.comment, 300) } : {}) });
-      else {
-        if (!str(body.name)) return fail(400, "Вкажіть імʼя");
-        list.push({ id: uid(), name: str(body.name, 80), contact: str(body.contact, 80), people, option: str(body.option, 120), comment: str(body.comment, 300), status, source: "адміністратор", created: new Date().toISOString() });
-      }
-      await db.set(key, list);
+      let err = null;
+      await db.update(key, (list) => {
+        list = list || []; err = null;
+        const old = body.id ? list.find((b) => b.id === body.id) : null;
+        if (body.id && !old) { err = [404, "Запис не знайдено"]; return undefined; }
+        const status = BOOKING_STATUSES.includes(body.status) ? body.status : old ? old.status : "confirmed";
+        const people = body.people === 2 || body.people === "2" ? 2 : old ? old.people || 1 : 1;
+        const date = ev.dates.includes(body.date) ? body.date : old ? bookingDate(old, ev) : nextDate(ev);
+        const wasActiveHere = old && active(old) && bookingDate(old, ev) === date, willBeActive = status !== "cancelled";
+        const need = (willBeActive ? people : 0) - (wasActiveHere ? old.people || 1 : 0);
+        if (need > 0 && date && capOf(sm, slug, date) - takenOn(list, ev, date) < need) { err = [409, `На ${dayLabel(date)} немає вільних місць. Збільште кількість місць або оберіть іншу дату.`]; return undefined; }
+        if (old) Object.assign(old, { status, people, date, ...(body.name != null ? { name: str(body.name, 80) } : {}), ...(body.contact != null ? { contact: str(body.contact, 80) } : {}),
+          ...(body.option != null ? { option: str(body.option, 120) } : {}), ...(body.comment != null ? { comment: str(body.comment, 300) } : {}) });
+        else {
+          if (!str(body.name)) { err = [400, "Вкажіть імʼя"]; return undefined; }
+          list.push({ id: uid(), date, name: str(body.name, 80), contact: str(body.contact, 80), people, option: str(body.option, 120), comment: str(body.comment, 300), status, source: "адміністратор", created: new Date().toISOString() });
+        }
+        return list;
+      });
+      if (err) return fail(err[0], err[1]);
     }
-    return json({ ok: true, title: ev.title, seats: ev.seats, left: Math.max(0, ev.seats - takenSeats(list)), bookings: list });
+    const list = (await db.get(key)) || [];
+    const info = seatsInfo(sm, slug, list);
+    return json({ ok: true, title: ev.title, ...info, bookings: list.map((b) => ({ ...b, date: bookingDate(b, ev) })) });
+  }
+  // змінити кількість місць: date = конкретна дата або "all" (для всіх дат без окремого значення)
+  if (a === "event-seats-save") {
+    const slug = str(body.slug, 40), ev = EVENTS[slug];
+    if (!ev) return fail(404, "Подію не знайдено");
+    if (!isAdmin && me.specialistId !== ev.host) return fail(403, "Немає доступу");
+    const date = body.date === "all" ? "all" : ev.dates.includes(body.date) ? body.date : null;
+    if (!date) return fail(400, "Невідома дата");
+    const n = Math.round(+body.seats);
+    if (!Number.isFinite(n) || n < 0 || n > 500) return fail(400, "Кількість місць — число від 0 до 500");
+    const sm = await seatsMap(db), list = (await db.get(`bookings-event-${slug}`)) || [];
+    if (date !== "all" && n < takenOn(list, ev, date)) return fail(409, `На ${dayLabel(date)} уже зайнято ${takenOn(list, ev, date)} місць — менше поставити не можна. Спершу скасуйте зайві записи.`);
+    (sm[slug] ||= {})[date] = n;
+    await db.set("event-seats", sm);
+    return json({ ok: true, ...seatsInfo(sm, slug, list) });
   }
   if (a === "event-list") return json({ ok: true, events: Object.entries(EVENTS).filter(([, e]) => isAdmin || e.host === me.specialistId).map(([slug, e]) => ({ slug, ...e })) });
 
