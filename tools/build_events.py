@@ -89,7 +89,7 @@ EVENTS = {
         lead="Через фарби, образи й розмову краще зрозуміти, що ви відчуваєте і що вам насправді важливо. Без оцінок і правильних відповідей.",
         schedule="Пʼятниці, раз на 2 тижні", time="18:30–20:00", start="Старт 11 грудня",
         dates=[("2026-12-11", "18:30", "20:00"), ("2026-12-25", "18:30", "20:00")],
-        price="800 грн", price_note="за зустріч", seats=10, seats_word="місць",
+        price="800 грн", price_note="за зустріч", seats=8, seats_word="місць",
         host="Анастасія Курило", host_role="психологиня-консультантка", host_photo="../assets/img/host-kurylo.webp",
         host_bio="Створює простір без оцінок, де через фарби, образи й розмову можна краще почути себе.",
         poster="event-piznannia",
@@ -115,7 +115,7 @@ EVENTS = {
         lead="Дивимося короткі фільми, у яких легко впізнати себе, говоримо в колі й перетворюємо відчуття на творчість.",
         schedule="Суботи, раз на 2 тижні", time="14:00–16:00", start="Старт 12 грудня",
         dates=[("2026-12-12", "14:00", "16:00"), ("2026-12-26", "14:00", "16:00")],
-        price="700 грн", price_note="за зустріч", seats=10, seats_word="місць",
+        price="700 грн", price_note="за зустріч", seats=8, seats_word="місць",
         host="Олександра Байлова", host_role="психологиня та арт-терапевтка", host_photo="../assets/img/host-bailova.webp",
         host_bio="Поєднує кіно, розмову в колі й творчі практики, щоб кожна учасниця могла побачити себе по-новому.",
         poster="event-kino",
@@ -281,6 +281,7 @@ def modal(multi, page=""):
    <div class="ev"></div><h3 id="reg-h"></h3><div class="meta"></div>
    {sel}
    <label class="fl">Дата</label><div class="pick"></div>
+   <p class="full-note" hidden>На цю дату місць уже немає. Оберіть іншу дату або залиште заявку: ми напишемо, якщо місце звільниться.</p>
    <label class="fl" for="reg-name">Ваше імʼя</label>
    <input id="reg-name" autocomplete="given-name" placeholder="Як до вас звертатися" required>
    <label class="fl" for="reg-contact">Телефон або Telegram</label>
@@ -338,7 +339,7 @@ def event_page(slug):
     desc = f"{e['title']} — {e['kind'].lower()} у просторі «Метаморфоза». {e['schedule']}, {e['time']}. {e['price'] or ''} {seats_text(e)}. {METRO}."
     facts = [f"📅 {e['schedule']}", f"🕒 {e['time']}", f"🌱 {e['start']}", f"📍 {METRO}"]
     date_cards = "\n".join(
-        f"""  <div class="date" data-date="{d}"><b>{dd(d)}</b><span><strong>{DOW_FULL[D(d).weekday()]}</strong>{tspan(s, en)}</span><a class="btn btn-red btn-sm" href="#" data-reg="{slug}" data-date="{d}">Записатися</a></div>"""
+        f"""  <div class="date" data-date="{d}"><b>{dd(d)}</b><span><strong>{DOW_FULL[D(d).weekday()]}</strong>{tspan(s, en)}<em class="dseat" data-seats="{slug}" data-sdate="{d}"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="{slug}" data-date="{d}">Записатися</a></div>"""
         for d, s, en in e["dates"])
     benefits = "\n".join(f'    <div class="card"><div class="i">{i}</div><b>{E(t)}</b><p>{E(p)}</p></div>' for i, t, p in e["benefits"])
     ticks = "".join(f"<span>{E(t)}</span>" for t in e["ticks"] + [seats_text(e) + " у групі"])
@@ -446,7 +447,7 @@ def calendar_page():
         rows += f"""  <div class="row" data-date="{d}" data-reg="" data-title="{E(e['title'])}" data-when="{wd}, {tspan(s, en)}" style="--ec:{e['color']}">
     <div class="d">{dd(d)}</div><div class="w"><b>{wd}</b>{tspan(s, en)}</div>
     <div class="ti"><a href="../{k}/"><span class="bar"></span>{E(e['title'])}</a><small>{E(e['kind'])} · {E(e['price'] or 'ціна в директі')}</small></div>
-    <div class="s">🔥 <span data-seats="{k}">{seats_text(e)}</span></div>
+    <div class="s">🔥 <span data-seats="{k}" data-sdate="{d}">{seats_text(e)}</span></div>
     <a class="btn btn-red btn-sm" href="#" data-reg="{k}" data-date="{d}">Записатися</a>
   </div>
 """
@@ -513,8 +514,8 @@ MAIN_SITE = "https://psy-centr-kyiv-morphosis.netlify.app"
 def standalone(text):
     """Окремий сайт подій: календар на головній, абсолютні шляхи, заявки в бот основного сайту."""
     text = text.replace('"../podii/"', '"/"').replace('"../', '"/').replace("url('../", "url('/")
-    cfg = ('window.MF_CFG={send:"%s/.netlify/functions/send",track:"%s/.netlify/functions/api?a=track",api:null,noCors:true,site:"podii"};'
-           % (MAIN_SITE, MAIN_SITE))
+    cfg = ('window.MF_CFG={send:"%s/.netlify/functions/send",track:"%s/.netlify/functions/api?a=track",api:"%s/.netlify/functions/api",noCors:true,site:"podii"};'
+           % (MAIN_SITE, MAIN_SITE, MAIN_SITE))
     text = text.replace("<script>window.EVENTS=", "<script>" + cfg + "window.EVENTS=")
     text = text.replace('<div class="addr">', f'<div class="addr"><a href="{MAIN_SITE}/" target="_blank" rel="noopener">Повний сайт центру ↗</a><br>')
     return text
