@@ -238,6 +238,94 @@
       '&dates=' + ymd + 'T' + z(tm[1]) + tm[2] + '00/' + ymd + 'T' + z(end[0]) + end[1] + '00&ctz=Europe/Kyiv&location=' + encodeURIComponent('Психологічний простір «Метаморфоза», вул. Первомайського, 5А, Київ');
   }
 
+  // ---------- очікування оплати: переживає перезавантаження (Instagram відкриває оплату в тому ж вікні)
+  function savePending(o) { try { localStorage.setItem('mf_pending', JSON.stringify(o)); } catch (x) {} }
+  function clearPending() { try { localStorage.removeItem('mf_pending'); } catch (x) {} }
+  function readPending() { try { var o = JSON.parse(localStorage.getItem('mf_pending') || 'null'); return o && Date.now() - o.ts < 3 * 3600e3 && EV[o.slug] ? o : null; } catch (x) { return null; } }
+  function enterPay(slug, iso, name, contact, opened) {
+    var ev = EV[slug], dt = ev.dates.filter(function (x) { return x.date === iso; })[0]; if (!dt) return;
+    cur.slug = slug; cur.date = iso;
+    var when = human(iso, dt.time), half = halfOf(ev);
+    fillDone(ev, dt, 'pay');
+    stepPay.querySelector('.when').textContent = ev.title + ', ' + when;
+    stepPay.querySelector('.pay-msg').textContent = opened
+      ? 'Сторінка оплати відкрилась у новій вкладці. Внесіть передоплату 50%' + (half ? ' (' + half + ' грн)' : '') + ' і поверніться сюди.'
+      : 'Внесіть передоплату 50%' + (half ? ' (' + half + ' грн)' : '') + ' за кнопкою нижче. Після оплати поверніться сюди й натисніть «Я оплатив(ла)».';
+    var pa = stepPay.querySelector('.paybtn'); pa.href = ev.pay;
+    pa.textContent = opened ? 'Відкрити оплату ще раз' : 'Оплатити ' + (half ? half + ' грн ' : '') + '(50%)';
+    var paid = stepPay.querySelector('.paidbtn');
+    paid.disabled = false;
+    paid.onclick = function () {
+      paid.disabled = true; clearPending();
+      sendTG(['✅ «Я оплатив(ла)» — «' + ev.title + '»', '📅 ' + when, '👤 ' + name + ' · ' + contact,
+        '💸 Перевірте надходження передоплати' + (half ? ' ' + half + ' грн' : '') + ' і підтвердіть запис у кабінеті'].join('\n')).catch(function () {});
+      track('event_register', 'Я оплатив(ла) · ' + ev.title); ga('purchase', { item_name: ev.title, currency: 'UAH', value: half }); flushTrack();
+      show('done');
+    };
+    show('pay');
+    modal.classList.add('open'); document.body.style.overflow = 'hidden';
+  }
+  // повернулись зі сторінки оплати — показуємо крок «Я оплатив(ла)»
+  var pend = readPending();
+  if (pend && (window.PAGE === pend.slug || window.PAGE === 'podii')) setTimeout(function () { enterPay(pend.slug, pend.date, pend.name, pend.contact, false); }, 200);
+  modal.querySelector('.x').addEventListener('click', function () { if (!stepPay.hidden) clearPending(); });
+  stepDone.querySelector('[data-close]').addEventListener('click', clearPending);
+
+  // бронь у кабінеті + заявка в Telegram; o = {slug, date, name, contact, comment, mode}
+  function doBook(o) {
+    var ev = EV[o.slug], dt = ev.dates.filter(function (x) { return x.date === o.date; })[0];
+    var when = human(o.date, dt.time), page = location.href.split('#')[0], half = halfOf(ev), mode = o.mode;
+    var book = mode === 'wait' || !API ? Promise.resolve({ ok: false }) :
+      postJSON(API + '?a=event-book', { slug: o.slug, date: o.date, name: o.name, contact: o.contact, option: when + (ev.price ? ' — ' + ev.price : '') + (mode === 'pay' ? ' · передоплата 50%' : ' · просить звʼязатися'), comment: o.comment || '' })
+        .catch(function () { return { ok: false }; });
+    return book.then(function (b) {
+      if (b._status === 409) { var e409 = new Error('full'); e409.full = b.error; throw e409; }
+      var stored = !!b.ok;
+      if (stored) loadSeats(o.slug);
+      var text = [
+        (mode === 'wait' ? '⏳ Лист очікування' : '🎟 Бронювання') + ' — «' + ev.title + '»',
+        '📅 ' + when,
+        ev.price ? '💳 ' + ev.price : '',
+        ev.host ? '👩‍⚕️ Ведуча: ' + ev.host : '',
+        mode === 'pay' ? '💸 Відкрили оплату 50%' + (half ? ' (' + half + ' грн)' : '') + ', чекаємо «Я оплатив(ла)»' : mode === 'call' ? '📞 Просить спершу звʼязатися (без передоплати)' : '',
+        'Імʼя: ' + o.name,
+        'Контакт: ' + o.contact,
+        o.comment ? 'Коментар: ' + o.comment : '',
+        stored ? '✅ Запис збережено в кабінеті (/admin → Записи на події)' : '',
+        '📊 Джерело: ' + SRC + (UTM ? ' · ' + UTM : '') + (VISITS > 1 ? ' · візит №' + VISITS : ' · перший візит'),
+        '🔗 ' + page
+      ].filter(Boolean).join('\n');
+      return sendTG(text).catch(function () {
+        if (!REGISTER) { if (!stored) throw 0; return; }
+        return postJSON(REGISTER, { event: ev.title, kind: ev.kind, host: ev.host, price: ev.price, date: when, name: o.name, contact: o.contact, comment: o.comment, page: page })
+          .then(function (r) { if (!r.ok && !stored) throw 0; });
+      });
+    }).then(function () {
+      store('mf_name', o.name); store('mf_contact', o.contact);
+      track('form_submit_event', (mode === 'wait' ? 'Лист очікування · ' : '') + ev.title + ' · ' + dd2(o.date));
+      if (!CFG.noCors) track('event_book', (mode === 'wait' ? 'Лист очікування: ' : '') + ev.title + ' · ' + when);
+      ga(mode === 'wait' ? 'join_waitlist' : 'generate_lead', { item_name: ev.title, event_date: o.date, currency: 'UAH', value: parseInt(ev.price, 10) || 0, source: SRC, utm: UTM, mode: mode });
+      if (mode === 'pay') { track('pay_click', ev.title); ga('add_payment_info', { item_name: ev.title, currency: 'UAH', value: half }); }
+      flushTrack();
+    });
+  }
+  function bookError(er) {
+    if (er && er.full) {
+      loadSeats(cur.slug).then(function () { renderDates(cur.slug, cur.date); });
+      errBox.innerHTML = '😔 ' + er.full + (er.paidMaybe ? ' Якщо ви вже оплатили, напишіть нам, і ми повернемо кошти або перенесемо на іншу дату.' : '');
+    } else {
+      errBox.innerHTML = 'Не вдалося надіслати 😔 Напишіть нам у директ <a href="' + IG + '" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a> або в Telegram <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">@dorosenkoanastasia50</a>, і ми запишемо вас.';
+    }
+    errBox.hidden = false; show('form');
+  }
+  // повернулись, а бронь не встигла відправитись (оплата відкрилась у тому ж вікні) — дошлемо
+  if (pend && !pend.booked && (window.PAGE === pend.slug || window.PAGE === 'podii')) {
+    doBook(pend).then(function () { pend.booked = true; savePending(pend); })
+      .catch(function (er) { clearPending(); open(pend.slug, pend.date); if (er) er.paidMaybe = true; bookError(er); });
+  }
+  // вбудовані браузери (Instagram, Facebook): нової вкладки немає — відкриваємо оплату в цьому ж вікні вже після броні
+  var IN_APP = /Instagram|FBAN|FBAV|FB_IAB|Line\//i.test(navigator.userAgent || '');
+
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var name = nameI.value.trim(), contact = contI.value.trim(), comment = noteI ? noteI.value.trim() : '';
@@ -247,75 +335,30 @@
     if (!name || !contact) { (name ? contI : nameI).focus(); return; }
     if (form.querySelector('.hp input').value) return; // бот
     var slug = cur.slug, ev = EV[slug], dt = ev.dates.filter(function (x) { return x.date === cur.date; })[0];
-    var when = human(cur.date, dt.time), page = location.href.split('#')[0], half = halfOf(ev);
     var mode = isFull(slug, cur.date) ? 'wait' : (lastMode === 'call' || !ev.pay) ? 'call' : 'pay';
-    // вкладку оплати відкриваємо одразу, в момент натискання (інакше браузер її заблокує), а адресу ставимо після броні
+    var o = { slug: slug, date: cur.date, name: name, contact: contact, comment: comment, mode: mode, ts: Date.now(), booked: false };
+    // сторінку оплати відкриваємо одразу в момент натискання — саму адресу оплати (не порожню вкладку:
+    // браузери Instagram/Telegram і Safari на місці порожньої вкладки показують поточний сайт)
     var payWin = null;
-    if (mode === 'pay') { try { payWin = window.open('', '_blank'); if (payWin) payWin.document.write('<p style="font:18px system-ui;padding:24px">Відкриваємо сторінку оплати…</p>'); } catch (x) { payWin = null; } }
+    if (mode === 'pay') {
+      savePending(o);
+      if (!IN_APP) { try { payWin = window.open(ev.pay, '_blank'); if (payWin) { try { payWin.opener = null; } catch (x) {} } } catch (x) { payWin = null; } }
+    }
     var all = form.querySelectorAll('button[type=submit]'); all.forEach(function (b) { b.disabled = true; });
     var lbl = btn.textContent; btn.textContent = 'Бронюємо…';
-
-    var book = mode === 'wait' || !API ? Promise.resolve({ ok: false }) :
-      postJSON(API + '?a=event-book', { slug: slug, date: cur.date, name: name, contact: contact, option: when + (ev.price ? ' — ' + ev.price : '') + (mode === 'pay' ? ' · передоплата 50%' : ' · просить звʼязатися'), comment: comment })
-        .catch(function () { return { ok: false }; });
-
-    book.then(function (b) {
-      if (b._status === 409) { var e409 = new Error('full'); e409.full = b.error; throw e409; }
-      var stored = !!b.ok;
-      if (stored) loadSeats(slug);
-      var text = [
-        (mode === 'wait' ? '⏳ Лист очікування' : '🎟 Бронювання') + ' — «' + ev.title + '»',
-        '📅 ' + when,
-        ev.price ? '💳 ' + ev.price : '',
-        ev.host ? '👩‍⚕️ Ведуча: ' + ev.host : '',
-        mode === 'pay' ? '💸 Відкрили оплату 50%' + (half ? ' (' + half + ' грн)' : '') + ', чекаємо «Я оплатив(ла)»' : mode === 'call' ? '📞 Просить спершу звʼязатися (без передоплати)' : '',
-        'Імʼя: ' + name,
-        'Контакт: ' + contact,
-        comment ? 'Коментар: ' + comment : '',
-        stored ? '✅ Запис збережено в кабінеті (/admin → Записи на події)' : '',
-        '📊 Джерело: ' + SRC + (UTM ? ' · ' + UTM : '') + (VISITS > 1 ? ' · візит №' + VISITS : ' · перший візит'),
-        '🔗 ' + page
-      ].filter(Boolean).join('\n');
-      return sendTG(text).catch(function () {
-        if (!REGISTER) { if (!stored) throw 0; return; }
-        return postJSON(REGISTER, { event: ev.title, kind: ev.kind, host: ev.host, price: ev.price, date: when, name: name, contact: contact, comment: comment, page: page })
-          .then(function (r) { if (!r.ok && !stored) throw 0; });
-      });
-    }).then(function () {
-      store('mf_name', name); store('mf_contact', contact);
-      track('form_submit_event', (mode === 'wait' ? 'Лист очікування · ' : '') + ev.title + ' · ' + dd2(cur.date));
-      if (!CFG.noCors) track('event_book', (mode === 'wait' ? 'Лист очікування: ' : '') + ev.title + ' · ' + when);
-      ga(mode === 'wait' ? 'join_waitlist' : 'generate_lead', { item_name: ev.title, event_date: cur.date, currency: 'UAH', value: parseInt(ev.price, 10) || 0, source: SRC, utm: UTM, mode: mode });
-      fillDone(ev, dt, mode);
-      if (mode !== 'pay') { show('done'); flushTrack(); return; }
-      // крок оплати
-      track('pay_click', ev.title); ga('add_payment_info', { item_name: ev.title, currency: 'UAH', value: half }); flushTrack();
-      if (payWin && !payWin.closed) payWin.location.href = ev.pay;
-      stepPay.querySelector('.when').textContent = ev.title + ', ' + when;
-      stepPay.querySelector('.pay-msg').textContent = payWin
-        ? 'Сторінка оплати відкрилась у новій вкладці. Внесіть передоплату 50%' + (half ? ' (' + half + ' грн)' : '') + ' і поверніться сюди.'
-        : 'Натисніть кнопку нижче й внесіть передоплату 50%' + (half ? ' (' + half + ' грн)' : '') + '.';
-      var pa = stepPay.querySelector('.paybtn'); pa.href = ev.pay;
-      pa.textContent = payWin ? 'Відкрити оплату ще раз' : 'Оплатити ' + (half ? half + ' грн ' : '') + '(50%)';
-      var paid = stepPay.querySelector('.paidbtn');
-      paid.disabled = false;
-      paid.onclick = function () {
-        paid.disabled = true;
-        sendTG(['✅ «Я оплатив(ла)» — «' + ev.title + '»', '📅 ' + when, '👤 ' + name + ' · ' + contact,
-          '💸 Перевірте надходження передоплати' + (half ? ' ' + half + ' грн' : '') + ' і підтвердіть запис у кабінеті'].join('\n')).catch(function () {});
-        track('event_register', 'Я оплатив(ла) · ' + ev.title); ga('purchase', { item_name: ev.title, currency: 'UAH', value: half }); flushTrack();
-        show('done');
-      };
-      show('pay');
-    }).catch(function (er) {
-      if (payWin && !payWin.closed) payWin.close();
-      if (er && er.full) {
-        loadSeats(slug).then(function () { renderDates(slug, cur.date); });
-        errBox.innerHTML = '😔 ' + er.full;
-        errBox.hidden = false; return;
+    doBook(o).then(function () {
+      if (mode !== 'pay') { fillDone(ev, dt, mode); show('done'); return; }
+      o.booked = true; savePending(o);
+      if (!payWin) { // нова вкладка не відкрилась — переходимо на оплату в цьому ж вікні; після повернення буде «Я оплатив(ла)»
+        btn.textContent = 'Відкриваємо оплату…';
+        location.href = ev.pay; return;
       }
-      errBox.innerHTML = 'Не вдалося надіслати 😔 Напишіть нам у директ <a href="' + IG + '" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a> або в Telegram <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">@dorosenkoanastasia50</a>, і ми запишемо вас.';
-      errBox.hidden = false;
-    }).then(function () { all.forEach(function (b) { b.disabled = false; }); btn.textContent = lbl; });
+      enterPay(slug, cur.date, name, contact, true);
+    }).catch(function (er) {
+      if (mode === 'pay') clearPending();
+      if (payWin && !payWin.closed) { try { payWin.close(); } catch (x) {} }
+      if (er && payWin) er.paidMaybe = true;
+      bookError(er);
+    }).then(function () { all.forEach(function (b) { b.disabled = false; }); if (btn.textContent === 'Бронюємо…') btn.textContent = lbl; });
   });
 })();
