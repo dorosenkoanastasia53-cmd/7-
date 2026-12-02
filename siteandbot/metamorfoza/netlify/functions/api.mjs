@@ -255,8 +255,12 @@ async function handle(req) {
     const people = body.plus1 ? 2 : 1;
     // атомарно: перевірка місць і запис в одній операції — більше, ніж є, не продамо навіть при одночасних заявках
     let left = -1;
+    const norm = (c) => String(c || "").toLowerCase().replace(/[^\p{L}\p{N}@]/gu, "");
     await db.update(key, (list) => {
       list = list || [];
+      // повторна відправка тієї самої броні (подвійне натискання, повернення зі сторінки оплати) — не дублюємо
+      const dup = list.find((b) => active(b) && bookingDate(b, ev) === date && norm(b.contact) === norm(contact) && Date.now() - Date.parse(b.created) < 30 * 60e3);
+      if (dup) { left = Math.max(0, cap - takenOn(list, ev, date)); return undefined; }
       if (cap - takenOn(list, ev, date) < people) { left = -1; return undefined; }
       list.push({ id: uid(), date, name, contact, people, option: str(body.option, 120), comment: str(body.comment, 300), status: "new", source: "сайт", created: new Date().toISOString() });
       left = Math.max(0, cap - takenOn(list, ev, date));
