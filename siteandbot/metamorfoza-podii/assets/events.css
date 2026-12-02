@@ -44,6 +44,7 @@ a{color:inherit}
 .buy{display:flex;align-items:center;flex-wrap:wrap;gap:16px}
 .price{font-family:var(--serif);font-size:38px;line-height:1}
 .price small{display:block;font-family:var(--sans);font-size:11px;letter-spacing:1px;color:rgba(255,255,255,.6);margin-top:4px}
+.pre{font-size:13px;color:rgba(255,255,255,.7);margin-top:14px;max-width:480px;line-height:1.6}
 .poster{position:relative}
 .poster img{border-radius:6px;box-shadow:0 24px 60px rgba(0,0,0,.35);transform:rotate(1.2deg)}
 .pcard{background:var(--cream);color:var(--dark);border-radius:6px;padding:44px 32px 36px;box-shadow:0 24px 60px rgba(0,0,0,.35);transform:rotate(1.2deg);text-align:center;position:relative}
@@ -184,6 +185,16 @@ footer .addr a{color:var(--gold)}
 .pick button[aria-pressed=true]{border-color:var(--pine2);background:rgba(35,64,47,.08)}
 .pick button[aria-pressed=true] b{color:var(--pine2)}
 .pick button:disabled{opacity:.35;cursor:not-allowed}
+.how{display:flex;flex-direction:column;gap:8px}
+.how label{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line2);border-radius:6px;padding:11px 12px;cursor:pointer}
+.how label:has(input:checked){border-color:var(--pine2);background:rgba(35,64,47,.06)}
+.sheet .how input{width:18px;height:18px;flex:none;padding:0;margin-top:2px;accent-color:var(--pine2)}
+.how b{display:block;font-size:14px;font-weight:500}
+.how b em{font-style:normal;color:var(--berry)}
+.how small{display:block;font-size:12px;color:var(--mid);line-height:1.45;margin-top:2px}
+.paybox{margin-top:14px}
+.paybox .btn{margin-top:0}
+.paynote{font-size:12px!important;color:var(--light)!important;margin-top:10px}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .sheet .btn{margin-top:20px}
 .fine{font-size:11px;color:var(--light);text-align:center;margin-top:10px;line-height:1.5}

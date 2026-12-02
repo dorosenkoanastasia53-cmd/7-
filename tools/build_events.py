@@ -28,6 +28,7 @@ GA = "G-NLNR1GTT70"
 # ---------------------------------------------------------------- ДАНІ ПОДІЙ
 EVENTS = {
     "rivnovaha": dict(
+        pay="https://ibanoplata.com/iban-qr/f00bae46d9aa48d6b56d53aeb06f74d4",
         title="Точка рівноваги", title_html="Точка <em>рівноваги</em>", short="Група підтримки",
         kind="Група психологічної підтримки", color="#2F5440", emoji="🫂",
         tagline="Тобі не треба триматися самій",
@@ -53,6 +54,7 @@ EVENTS = {
         cta="Зробіть крок до себе вже зараз",
     ),
     "karta-bazhan": dict(
+        pay="https://ibanoplata.com/iban-qr/6441267ca0954fa682c546c001ae14c7",
         title="Карта бажань на 2027", title_html="Створення <em>карти бажань</em> на 2027 рік", short="Новорічний івент",
         kind="Новорічна зустріч з психологом", color="#A3262E", emoji="🗺",
         tagline="Чого ти насправді хочеш?",
@@ -79,6 +81,7 @@ EVENTS = {
         cta="Подаруйте собі 2,5 години про себе",
     ),
     "piznannia": dict(
+        pay="https://ibanoplata.com/iban-qr/5206f45e35c54daeb10e9b71d437f0d6",
         title="Пізнання себе", title_html="Пізнання <em>себе</em>", short="Арт-терапія",
         kind="Арт-терапевтичні зустрічі", color="#4A5F8A", emoji="🎨",
         tagline="Чого ти насправді хочеш?",
@@ -104,6 +107,7 @@ EVENTS = {
         cta="Знайдіть 1,5 години для себе",
     ),
     "kino": dict(
+        pay="https://ibanoplata.com/iban-qr/0c8be0487a284dbaabf362f79e6df30d",
         title="Кіно про мене", title_html="Кіно <em>про мене</em>", short="Арт-терапія + кіно",
         kind="Арттерапевтична група", color="#8A5A2B", emoji="🎞",
         tagline="Фільм, у якому ти впізнаєш себе",
@@ -130,6 +134,7 @@ EVENTS = {
         cta="Знайдіть себе в історії на екрані",
     ),
     "moi-opory": dict(
+        pay="https://ibanoplata.com/iban-qr/52da6913d2094b4989ab07894b1ea0c1",
         title="Мої опори", title_html="Мої <em>опори</em>", short="Ресурсна зустріч",
         kind="Ресурсна зустріч з психологинею", color="#5B7A4A", emoji="🌿",
         tagline="Що тримає тебе в часи змін?",
@@ -155,6 +160,7 @@ EVENTS = {
         cta="Знайдіть, на що спертися, коли важко",
     ),
     "pidsumky": dict(
+        pay="https://ibanoplata.com/iban-qr/cd455b80f9b44badbe03864c7598c242",
         title="Підсумки року", title_html="Підсумки <em>року</em>", short="Івент з психологом",
         kind="Івент з психологом", color="#B8845A", emoji="✨",
         tagline="Завершити рік з вдячністю",
@@ -208,7 +214,7 @@ def js_events():
     out = {}
     for k in ORDER:
         e = EVENTS[k]
-        out[k] = dict(title=e["title"], kind=e["kind"], host=e["host"] or "", price=e["price"] or "",
+        out[k] = dict(title=e["title"], kind=e["kind"], host=e["host"] or "", price=e["price"] or "", pay=e.get("pay") or "",
                       seatsText=seats_text(e) + " у групі",
                       dates=[dict(date=d, time=tspan(s, en), end=en) for d, s, en in e["dates"]])
     return json.dumps(out, ensure_ascii=False)
@@ -281,16 +287,25 @@ def modal(multi, page=""):
    <input id="reg-contact" autocomplete="tel" inputmode="text" placeholder="+380… або @нік" required>
    <label class="fl" for="reg-note">Коментар <span style="text-transform:none;color:var(--light)">(необовʼязково)</span></label>
    <input id="reg-note" placeholder="Питання чи побажання">
+   <div class="how-wrap"><label class="fl">Як забронювати</label>
+   <div class="how">
+    <label><input type="radio" name="how" value="pay" checked><span><b>Передоплата 50% зараз <em class="amt"></em></b><small>місце закріплюється за вами одразу після оплати</small></span></label>
+    <label><input type="radio" name="how" value="call"><span><b>Спершу зв'яжіться зі мною</b><small>адміністратор напише, відповість на питання й підтвердить запис</small></span></label>
+   </div></div>
    <div class="hp" aria-hidden="true"><input tabindex="-1" autocomplete="off" name="website"></div>
    <button class="btn btn-red btn-block" type="submit">Забронювати місце</button>
    <div class="msg-err" hidden></div>
-   <p class="fine">Оплата на місці або за реквізитами після підтвердження. Натискаючи кнопку, ви погоджуєтесь на обробку даних для звʼязку щодо запису.</p>
+   <p class="fine">Решту суми оплачуєте на місці. Натискаючи кнопку, ви погоджуєтесь на обробку даних для звʼязку щодо запису.</p>
   </form>
   <div class="ok" hidden>
    <div class="big">🤍</div>
    <h3>Заявку прийнято!</h3>
    <p class="when"></p>
-   <p>Ми напишемо вам найближчим часом, щоб підтвердити запис.</p>
+   <p class="ok-msg">Ми напишемо вам найближчим часом, щоб підтвердити запис.</p>
+   <div class="paybox" hidden>
+    <a class="btn btn-red btn-block paybtn" href="#" target="_blank" rel="noopener">Оплатити 50%</a>
+    <p class="paynote">Відкриється сторінка оплати за реквізитами (IBAN). Після оплати збережіть квитанцію: адміністратор підтвердить ваше місце.</p>
+   </div>
    <a class="gcal" href="#" target="_blank" rel="noopener">📅 Додати в Google Календар</a><br>
    <button class="btn btn-line" type="button" data-close>Готово</button>
   </div>
@@ -359,6 +374,7 @@ def event_page(slug):
   <div class="facts">{''.join(f'<span>{E(f)}</span>' for f in facts)}</div>
   <div class="seats" id="book">🔥 <span><b data-seats="{slug}">{seats_text(e)}</b> <i>· камерна група, поспішайте</i></span></div>
   <div class="buy">{price_html}<a class="btn btn-red" href="#" data-reg="{slug}">Забронювати місце</a></div>
+  <p class="pre">💸 Бронювання: передоплата 50% онлайн одразу або спершу дзвінок адміністратора, як вам зручніше</p>
  </div>
  {poster_block(e, slug)}
 </div></section>

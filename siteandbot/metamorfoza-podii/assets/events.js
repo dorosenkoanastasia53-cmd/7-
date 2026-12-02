@@ -152,6 +152,15 @@
     var s = LEFT[slug];
     modal.querySelector('.meta').innerHTML = (e.price ? '<b>' + e.price + '</b> · ' : '') + (seatsLabel(s) || e.seatsText);
     btn.textContent = s && s.left <= 0 ? 'Записатися в лист очікування' : 'Забронювати місце';
+    // передоплата 50%
+    var half = Math.round((parseInt(e.price, 10) || 0) / 2);
+    var hw = modal.querySelector('.how-wrap');
+    if (hw) {
+      var canPay = !!e.pay && !(s && s.left <= 0);
+      hw.querySelector('input[value=pay]').closest('label').hidden = !canPay;
+      hw.querySelector(canPay ? 'input[value=pay]' : 'input[value=call]').checked = true;
+      hw.querySelector('.amt').textContent = half ? '· ' + half + ' грн' : '';
+    }
     var first = null;
     e.dates.forEach(function (x) {
       var b = document.createElement('button'); b.type = 'button';
@@ -201,6 +210,9 @@
     var slug = cur.slug, ev = EV[slug], dt = ev.dates.filter(function (x) { return x.date === cur.date; })[0];
     var when = human(cur.date, dt.time), page = location.href.split('#')[0];
     var waitlist = LEFT[slug] && LEFT[slug].left <= 0;
+    var howI = form.querySelector('input[name=how]:checked'), how = howI ? howI.value : 'call';
+    if (!ev.pay || waitlist) how = 'call';
+    var half = Math.round((parseInt(ev.price, 10) || 0) / 2);
     btn.disabled = true; var lbl = btn.textContent; btn.textContent = 'Надсилаємо…';
 
     // 1) бронь у кабінеті «Метаморфози»
@@ -218,6 +230,7 @@
         '📅 ' + when,
         ev.price ? '💳 ' + ev.price : '',
         ev.host ? '👩‍⚕️ Ведуча: ' + ev.host : '',
+        how === 'pay' ? '💸 Передоплата 50%' + (half ? ' (' + half + ' грн)' : '') + ': перейшли до оплати, перевірте надходження' : '📞 Просить спершу звʼязатися (без передоплати)',
         'Імʼя: ' + name,
         'Контакт: ' + contact,
         comment ? 'Коментар: ' + comment : '',
@@ -239,7 +252,15 @@
     }).then(function (wl) {
       store('mf_name', name); store('mf_contact', contact);
       form.hidden = true; okBox.hidden = false;
-      okBox.querySelector('h3').textContent = wl ? 'Ви в листі очікування' : 'Заявку прийнято!';
+      var payNow = how === 'pay' && !wl;
+      okBox.querySelector('h3').textContent = wl ? 'Ви в листі очікування' : payNow ? 'Залишився один крок' : 'Заявку прийнято!';
+      okBox.querySelector('.ok-msg').textContent = payNow ? 'Внесіть передоплату 50%, щоб закріпити місце. Решту оплатите на зустрічі.' : 'Ми напишемо вам найближчим часом, щоб підтвердити запис.';
+      var pb = okBox.querySelector('.paybox'); pb.hidden = !payNow;
+      if (payNow) {
+        var a = pb.querySelector('.paybtn'); a.href = ev.pay;
+        a.textContent = 'Оплатити ' + (half ? half + ' грн ' : '') + '(50%)';
+        a.onclick = function () { ga('add_payment_info', { item_name: ev.title, currency: 'UAH', value: half }); track('pay_click', ev.title); setTimeout(flushTrack, 0); };
+      }
       okBox.querySelector('.when').textContent = ev.title + ', ' + when;
       var st = d(cur.date), tm = (dt.time.match(/(\d{1,2}):(\d{2})/) || [0, '12', '00']);
       var end = dt.end ? dt.end.split(':') : [String(+tm[1] + 2), tm[2]];
