@@ -567,7 +567,7 @@ async function renderVisits() {
     ${pd ? (() => {
       const sc = d.events.ev_scroll || {}, opened = sum("views");
       const steps = [["Відкрили сайт подій", opened], ["Відкрили сторінку події", count("event_open")], ["Натиснули «Записатися»", count("event_book_click")],
-        ["Почали заповнювати форму", count("event_register")], ["✅ Надіслали заявку", count("form_submit_event")]];
+        ["Почали заповнювати форму", count("event_register")], ["✅ Надіслали заявку", count("form_submit_event")], ["💸 Перейшли до оплати 50%", count("pay_click")]];
       return `<div class="split"><div class="card"><h3>Воронка запису</h3><div class="bars-list">${steps.map(([k, c]) => `<div><span>${k}<div class="mini"><i style="width:${Math.round((c / Math.max(1, opened)) * 100)}%"></i></div><small>${opened ? Math.round((c / opened) * 100) : 0}% від тих, хто відкрив</small></span><b>${c}</b></div>`).join("")}</div></div>
         <div><div class="card"><h3>Заявки по подіях</h3><div class="bars-list">${listOf(d.events.form_submit_event || {}, count("form_submit_event"))}</div></div>
         <div class="card"><h3>Які події відкривають</h3><div class="bars-list">${listOf(d.events.event_open || {}, count("event_open"))}</div></div></div></div>

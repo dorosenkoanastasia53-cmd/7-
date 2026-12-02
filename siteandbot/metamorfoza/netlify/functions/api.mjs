@@ -116,7 +116,7 @@ export default async (req) => {
 // ---------- статистика окремого сайту подій «Метаморфози» (календар і сторінки подій на окремому Netlify-сайті)
 // Зберігається окремо від статистики основного сайту; перегляд: /admin → «Відвідування сайту» → «Сайт подій».
 const PODII_EVENTS = ["page_view", "time", "qr_podii", "event_open", "event_book_click", "event_register", "form_submit_event",
-  "ev_ad", "ev_scroll", "instagram_click", "map_click"];
+  "ev_ad", "ev_scroll", "instagram_click", "map_click", "pay_click"];
 const PODII_SOURCES = ["Пряме", "Instagram", "Telegram", "Facebook", "Google", "QR-код", "Інше"];
 function podiiApply(st, body, day) {
   const e = str(body.e, 40), label = str(body.label, 80) || "—";

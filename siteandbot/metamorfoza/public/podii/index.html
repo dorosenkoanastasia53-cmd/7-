@@ -154,22 +154,31 @@
    <input id="reg-contact" autocomplete="tel" inputmode="text" placeholder="+380… або @нік" required>
    <label class="fl" for="reg-note">Коментар <span style="text-transform:none;color:var(--light)">(необовʼязково)</span></label>
    <input id="reg-note" placeholder="Питання чи побажання">
+   <div class="how-wrap"><label class="fl">Як забронювати</label>
+   <div class="how">
+    <label><input type="radio" name="how" value="pay" checked><span><b>Передоплата 50% зараз <em class="amt"></em></b><small>місце закріплюється за вами одразу після оплати</small></span></label>
+    <label><input type="radio" name="how" value="call"><span><b>Спершу зв'яжіться зі мною</b><small>адміністратор напише, відповість на питання й підтвердить запис</small></span></label>
+   </div></div>
    <div class="hp" aria-hidden="true"><input tabindex="-1" autocomplete="off" name="website"></div>
    <button class="btn btn-red btn-block" type="submit">Забронювати місце</button>
    <div class="msg-err" hidden></div>
-   <p class="fine">Оплата на місці або за реквізитами після підтвердження. Натискаючи кнопку, ви погоджуєтесь на обробку даних для звʼязку щодо запису.</p>
+   <p class="fine">Решту суми оплачуєте на місці. Натискаючи кнопку, ви погоджуєтесь на обробку даних для звʼязку щодо запису.</p>
   </form>
   <div class="ok" hidden>
    <div class="big">🤍</div>
    <h3>Заявку прийнято!</h3>
    <p class="when"></p>
-   <p>Ми напишемо вам найближчим часом, щоб підтвердити запис.</p>
+   <p class="ok-msg">Ми напишемо вам найближчим часом, щоб підтвердити запис.</p>
+   <div class="paybox" hidden>
+    <a class="btn btn-red btn-block paybtn" href="#" target="_blank" rel="noopener">Оплатити 50%</a>
+    <p class="paynote">Відкриється сторінка оплати за реквізитами (IBAN). Після оплати збережіть квитанцію: адміністратор підтвердить ваше місце.</p>
+   </div>
    <a class="gcal" href="#" target="_blank" rel="noopener">📅 Додати в Google Календар</a><br>
    <button class="btn btn-line" type="button" data-close>Готово</button>
   </div>
  </div>
 </div>
-<script>window.EVENTS={"rivnovaha": {"title": "Точка рівноваги", "kind": "Група психологічної підтримки", "host": "Іванна Ромашко", "price": "700 грн", "seatsText": "Лише 8 учасниць у групі", "dates": [{"date": "2026-12-05", "time": "15:00–17:30", "end": "17:30"}, {"date": "2026-12-19", "time": "15:00–17:30", "end": "17:30"}]}, "karta-bazhan": {"title": "Карта бажань на 2027", "kind": "Новорічна зустріч з психологом", "host": "Анастасія Дорошенко", "price": "700 грн", "seatsText": "Лише 6 місць у групі", "dates": [{"date": "2026-12-06", "time": "12:00–14:30", "end": "14:30"}, {"date": "2026-12-20", "time": "12:00–14:30", "end": "14:30"}]}, "piznannia": {"title": "Пізнання себе", "kind": "Арт-терапевтичні зустрічі", "host": "Анастасія Курило", "price": "800 грн", "seatsText": "Лише 10 місць у групі", "dates": [{"date": "2026-12-11", "time": "18:30–20:00", "end": "20:00"}, {"date": "2026-12-25", "time": "18:30–20:00", "end": "20:00"}]}, "kino": {"title": "Кіно про мене", "kind": "Арттерапевтична група", "host": "Олександра Байлова", "price": "700 грн", "seatsText": "Лише 10 місць у групі", "dates": [{"date": "2026-12-12", "time": "14:00–16:00", "end": "16:00"}, {"date": "2026-12-26", "time": "14:00–16:00", "end": "16:00"}]}, "moi-opory": {"title": "Мої опори", "kind": "Ресурсна зустріч з психологинею", "host": "Яна Турчанінова", "price": "800 грн", "seatsText": "Лише 8 місць у групі", "dates": [{"date": "2026-12-13", "time": "13:00", "end": null}]}, "pidsumky": {"title": "Підсумки року", "kind": "Івент з психологом", "host": "", "price": "", "seatsText": "Лише 8 місць у групі", "dates": [{"date": "2026-12-27", "time": "13:00", "end": null}]}};window.PAGE="podii";</script>
+<script>window.EVENTS={"rivnovaha": {"title": "Точка рівноваги", "kind": "Група психологічної підтримки", "host": "Іванна Ромашко", "price": "700 грн", "pay": "https://ibanoplata.com/iban-qr/f00bae46d9aa48d6b56d53aeb06f74d4", "seatsText": "Лише 8 учасниць у групі", "dates": [{"date": "2026-12-05", "time": "15:00–17:30", "end": "17:30"}, {"date": "2026-12-19", "time": "15:00–17:30", "end": "17:30"}]}, "karta-bazhan": {"title": "Карта бажань на 2027", "kind": "Новорічна зустріч з психологом", "host": "Анастасія Дорошенко", "price": "700 грн", "pay": "https://ibanoplata.com/iban-qr/6441267ca0954fa682c546c001ae14c7", "seatsText": "Лише 6 місць у групі", "dates": [{"date": "2026-12-06", "time": "12:00–14:30", "end": "14:30"}, {"date": "2026-12-20", "time": "12:00–14:30", "end": "14:30"}]}, "piznannia": {"title": "Пізнання себе", "kind": "Арт-терапевтичні зустрічі", "host": "Анастасія Курило", "price": "800 грн", "pay": "https://ibanoplata.com/iban-qr/5206f45e35c54daeb10e9b71d437f0d6", "seatsText": "Лише 10 місць у групі", "dates": [{"date": "2026-12-11", "time": "18:30–20:00", "end": "20:00"}, {"date": "2026-12-25", "time": "18:30–20:00", "end": "20:00"}]}, "kino": {"title": "Кіно про мене", "kind": "Арттерапевтична група", "host": "Олександра Байлова", "price": "700 грн", "pay": "https://ibanoplata.com/iban-qr/0c8be0487a284dbaabf362f79e6df30d", "seatsText": "Лише 10 місць у групі", "dates": [{"date": "2026-12-12", "time": "14:00–16:00", "end": "16:00"}, {"date": "2026-12-26", "time": "14:00–16:00", "end": "16:00"}]}, "moi-opory": {"title": "Мої опори", "kind": "Ресурсна зустріч з психологинею", "host": "Яна Турчанінова", "price": "800 грн", "pay": "https://ibanoplata.com/iban-qr/52da6913d2094b4989ab07894b1ea0c1", "seatsText": "Лише 8 місць у групі", "dates": [{"date": "2026-12-13", "time": "13:00", "end": null}]}, "pidsumky": {"title": "Підсумки року", "kind": "Івент з психологом", "host": "", "price": "", "pay": "https://ibanoplata.com/iban-qr/cd455b80f9b44badbe03864c7598c242", "seatsText": "Лише 8 місць у групі", "dates": [{"date": "2026-12-27", "time": "13:00", "end": null}]}};window.PAGE="podii";</script>
 <script src="../assets/events.js" defer></script>
 </body>
 </html>
