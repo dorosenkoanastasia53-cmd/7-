@@ -118,18 +118,21 @@
   if (td) td.classList.add('today');
 
   // ---------- вільні місця наживо ----------
-  function seatsLabel(s) {
-    if (!s) return null;
-    if (s.left <= 0) return 'Місць немає · лист очікування';
-    if (s.left <= 3) return 'Лишилось лише ' + s.left + ' з ' + s.seats + ' місць';
-    return 'Лишилось ' + s.left + ' з ' + s.seats + ' місць';
+  // кількість вільних місць на сайті не показуємо — лише позначку, коли дата повна
+  function seatsLabel(s) { return s && s.left <= 0 ? 'Місць немає · лист очікування' : null; }
+  function allFull(s) {
+    if (!s || !s.dates) return false;
+    var up = Object.keys(s.dates).filter(function (k) { return !isPast(k); });
+    return up.length > 0 && up.every(function (k) { return s.dates[k].left <= 0; });
   }
   function dateSeats(slug, iso) { var s = LEFT[slug]; return s && s.dates && s.dates[iso] ? s.dates[iso] : null; }
   function paintSeats(slug) {
     var s = LEFT[slug]; if (!s) return;
     document.querySelectorAll('[data-seats="' + slug + '"]').forEach(function (el) {
-      var iso = el.getAttribute('data-sdate'), t = iso ? seatsLabel(dateSeats(slug, iso)) : seatsLabel(s);
-      if (t) { el.textContent = t; el.classList.toggle('full', (iso ? (dateSeats(slug, iso) || {}).left : s.left) <= 0); }
+      var iso = el.getAttribute('data-sdate'), full = iso ? !!seatsLabel(dateSeats(slug, iso)) : allFull(s);
+      if (!el.dataset.orig) el.dataset.orig = el.textContent;
+      el.textContent = full ? 'Місць немає · лист очікування' : el.dataset.orig;
+      el.classList.toggle('full', full);
     });
     if (cur && cur.slug === slug && modal && modal.classList.contains('open')) renderDates(slug, cur.date);
   }
@@ -172,12 +175,12 @@
     modal.querySelector('.ev').textContent = e.kind;
     modal.querySelector('#reg-h').textContent = e.title;
     var s = LEFT[slug];
-    modal.querySelector('.meta').innerHTML = (e.price ? '<b>' + e.price + '</b> · ' : '') + (s ? 'місця рахуються окремо на кожну дату' : e.seatsText);
+    modal.querySelector('.meta').innerHTML = (e.price ? '<b>' + e.price + '</b> · ' : '') + e.seatsText;
     var first = null, firstFree = null;
     e.dates.forEach(function (x) {
       var b = document.createElement('button'); b.type = 'button';
       var dd = d(x.date), ds = dateSeats(slug, x.date);
-      var seatTxt = ds ? (ds.left <= 0 ? '<i class="full">місць немає</i>' : '<i>вільно ' + ds.left + '</i>') : '';
+      var seatTxt = ds && ds.left <= 0 ? '<i class="full">місць немає</i>' : '';
       b.innerHTML = '<b>' + dd.getDate() + '.' + z(dd.getMonth() + 1) + '</b><span>' + DOW[dd.getDay()] + ', ' + x.time + '</span>' + seatTxt;
       b.setAttribute('aria-pressed', 'false');
       if (isPast(x.date)) b.disabled = true;

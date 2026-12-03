@@ -216,7 +216,8 @@ def tspan(s, e):
 
 
 def seats_text(ev):
-    return f"Лише {ev['seats']} {ev['seats_word']}"
+    # кількість місць на сайті не показуємо (вона є лише в адмінці)
+    return "Місць небагато"
 
 
 def js_events():
@@ -224,7 +225,7 @@ def js_events():
     for k in ORDER:
         e = EVENTS[k]
         out[k] = dict(title=e["title"], kind=e["kind"], host=e["host"] or "", price=e["price"] or "", pay=e.get("pay") or "",
-                      seatsText=seats_text(e) + " у групі",
+                      seatsText="Камерна група",
                       dates=[dict(date=d, time=tspan(s, en), end=en) for d, s, en in e["dates"]])
     return json.dumps(out, ensure_ascii=False)
 
@@ -351,7 +352,7 @@ def poster_block(e, slug, eager=True):
   <div class="s">{E(e['sub'])}</div>
   <div class="h">{E(e['kind'])}{host}</div>
   <div class="d">{ds}</div>
- </div><div class="seal"><span>лише</span><b>{e['seats']}</b><span>{E(e['seats_word'])}</span></div></div>"""
+ </div><div class="seal"><span>запис</span><b>✦</b><span>відкрито</span></div></div>"""
 
 
 # ---------------------------------------------------------------- СТОРІНКА ПОДІЇ
@@ -359,13 +360,13 @@ def event_page(slug):
     e = EVENTS[slug]
     first = e["dates"][0][0]
     price = e["price"] or "Ціна в директі"
-    desc = f"{e['title']} — {e['kind'].lower()} у просторі «Метаморфоза». {e['schedule']}, {e['time']}. {e['price'] or ''} {seats_text(e)}. {METRO}."
+    desc = f"{e['title']} — {e['kind'].lower()} у просторі «Метаморфоза». {e['schedule']}, {e['time']}. {e['price'] or ''}. Камерна група. {METRO}."
     facts = [f"📅 {e['schedule']}", f"🕒 {e['time']}", f"🌱 {e['start']}", f"📍 {METRO}"]
     date_cards = "\n".join(
         f"""  <div class="date" data-date="{d}"><b>{dd(d)}</b><span><strong>{DOW_FULL[D(d).weekday()]}</strong>{tspan(s, en)}<em class="dseat" data-seats="{slug}" data-sdate="{d}"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="{slug}" data-date="{d}">Записатися</a></div>"""
         for d, s, en in e["dates"])
     benefits = "\n".join(f'    <div class="card"><div class="i">{i}</div><b>{E(t)}</b><p>{E(p)}</p></div>' for i, t, p in e["benefits"])
-    ticks = "".join(f"<span>{E(t)}</span>" for t in e["ticks"] + [seats_text(e) + " у групі"])
+    ticks = "".join(f"<span>{E(t)}</span>" for t in e["ticks"])
     themes = ""
     if e["themes"]:
         th = "".join(f"<div><i>{i}</i>{E(t)}</div>" for i, t in e["themes"])
@@ -396,7 +397,7 @@ def event_page(slug):
   <div class="sub">{E(e['sub'])}</div>
   <p class="lead">{E(e['lead'])}</p>
   <div class="facts">{''.join(f'<span>{E(f)}</span>' for f in facts)}</div>
-  <div class="seats" id="book">🔥 <span><b data-seats="{slug}">{seats_text(e)}</b> <i>· камерна група, поспішайте</i></span></div>
+  <div class="seats" id="book">🔥 <span><b data-seats="{slug}">Камерна група</b> <i>· місць небагато, поспішайте</i></span></div>
   <div class="buy">{price_html}<a class="btn btn-red" href="#" data-reg="{slug}">Забронювати місце</a></div>
   <p class="pre">💸 Бронювання за 1 хвилину: передоплата 50% онлайн, решта на зустрічі</p>
  </div>
@@ -425,7 +426,7 @@ def event_page(slug):
 <section class="sec final"><div class="wrap">
   <div class="label" style="justify-content:center">Запис відкрито</div>
   <h2 class="t">{E(e['cta'])}</h2>
-  <p><span data-seats="{slug}">{seats_text(e)}</span> · {E(price)} · {ADDR}, {METRO}</p>
+  <p><span data-seats="{slug}">Камерна група</span> · {E(price)} · {ADDR}, {METRO}</p>
   <a class="btn btn-red" href="#" data-reg="{slug}" data-date="{first}">Забронювати місце</a>
   <div class="where">Або напишіть у директ <a href="{INSTAGRAM}" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a></div>
 </div></section>
@@ -496,7 +497,7 @@ def calendar_page():
   <h1>Події <em>грудня</em></h1>
   <div class="sub">Затишний кінець року разом</div>
   <p class="lead">Камерні групи з психологами: підтримка, арт-терапія і новорічні зустрічі. Оберіть подію і забронюйте місце за 30 секунд.</p>
-  <div class="facts"><span>📍 {ADDR} · {METRO}</span><span>💳 від 700 грн</span><span>👥 6–10 місць у групі</span></div>
+  <div class="facts"><span>📍 {ADDR} · {METRO}</span><span>💳 від 700 грн</span><span>👥 Камерні групи</span></div>
   <div class="next" id="next-box" hidden><b></b><span><strong></strong><em style="font-style:normal"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="">Записатися</a></div>
  </div>
  <div class="poster"><img src="../assets/img/calendar-december-720.webp" width="720" height="900" fetchpriority="high" alt="Календар подій «Метаморфози» на грудень"></div>
