@@ -496,7 +496,7 @@ async function renderBookings() {
   const order = { new: 0, confirmed: 1, cancelled: 2 };
   const list = [...d.bookings].sort((a, b) => order[a.status] - order[b.status] || b.created.localeCompare(a.created));
   const DOWS = ["нд", "пн", "вт", "ср", "чт", "пт", "сб"];
-  const dlab = (k) => { if (!k) return "без дати"; const x = new Date(k + "T12:00:00"); return `${x.getDate()}.${pad(x.getMonth() + 1)} (${DOWS[x.getDay()]})`; };
+  const dlab = (k) => { if (!k) return "без дати"; const [dd, tm] = k.split("@"), x = new Date(dd + "T12:00:00"); return `${x.getDate()}.${pad(x.getMonth() + 1)} (${DOWS[x.getDay()]})${tm ? " " + tm : ""}`; };
   const dkeys = Object.keys(d.dates || {});
   state.bkDate = dkeys.includes(state.bkDate) || state.bkDate === "" ? state.bkDate : "";
   const shown = state.bkDate ? list.filter((b) => b.date === state.bkDate) : list;

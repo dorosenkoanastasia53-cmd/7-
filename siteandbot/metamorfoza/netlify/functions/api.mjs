@@ -79,7 +79,8 @@ const EVENTS = {
   rivnovaha: { title: "Група психологічної підтримки «Точка рівноваги»", seats: 8, host: "ivanna", dates: ["2026-12-05", "2026-12-19"] },
   kino: { title: "Відкрита арттерапевтична група «Кіно про мене»", seats: 8, host: "oleksandra", dates: ["2026-12-12", "2026-12-26"] },
   piznannia: { title: "Арт-терапевтичні зустрічі «Пізнання себе»", seats: 8, host: "anastasiia-k", dates: ["2026-12-11", "2026-12-25"] },
-  "karta-bazhan": { title: "Створення карти бажань на 2027 рік", seats: 6, host: "anastasiia", dates: ["2026-12-06", "2026-12-20"] },
+  // «дата@час» — друга група того самого дня (окремі місця); записи без часу належать першій групі дня
+  "karta-bazhan": { title: "Створення карти бажань на 2027 рік", seats: 6, host: "anastasiia", dates: ["2026-12-06", "2026-12-20", "2026-12-20@16:00"] },
   "moi-opory": { title: "Ресурсна зустріч «Мої опори»", seats: 8, host: "yana", dates: ["2026-12-13"] },
   pidsumky: { title: "Підсумки року — івент з психологом", seats: 8, host: "", dates: ["2026-12-27"] },
 };
@@ -88,9 +89,14 @@ const active = (b) => b.status !== "cancelled";
 const takenSeats = (list) => list.filter(active).reduce((t, b) => t + (b.people || 1), 0);
 // ---------- місця по датах
 const UA_MON = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
-const dayLabel = (d) => `${+d.slice(8, 10)} ${UA_MON[+d.slice(5, 7) - 1]}`;
+const dayLabel = (d) => `${+d.slice(8, 10)} ${UA_MON[+d.slice(5, 7) - 1]}${d.includes("@") ? " о " + d.split("@")[1] : ""}`;
 // дата запису: поле date, а для старих записів — з тексту «12 грудня (сб) …»
-const bookingDate = (b, ev) => (b.date && ev.dates.includes(b.date) ? b.date : ev.dates.find((d) => new RegExp(`(^|\\D)${dayLabel(d)}`).test(b.option || "")) || "");
+const bookingDate = (b, ev) => {
+  if (b.date && ev.dates.includes(b.date)) return b.date;
+  const opt = b.option || "";
+  const sameDay = ev.dates.filter((d) => new RegExp(`(^|\\D)${dayLabel(d.split("@")[0])}`).test(opt));
+  return sameDay.find((d) => d.includes("@") && opt.includes(d.split("@")[1])) || sameDay.find((d) => !d.includes("@")) || sameDay[0] || "";
+};
 const takenOn = (list, ev, date) => list.filter((b) => active(b) && bookingDate(b, ev) === date).reduce((t, b) => t + (b.people || 1), 0);
 const seatsMap = async (db) => (await db.get("event-seats")) || {};
 const capOf = (sm, slug, date) => { const o = sm[slug] || {}, v = o[date] ?? o.all ?? EVENTS[slug].seats; return Math.max(0, Math.round(+v || 0)); };
