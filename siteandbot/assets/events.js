@@ -124,10 +124,11 @@
     var up = (EV[slug] ? EV[slug].dates : []).filter(function (x) { return !isPast(x.date); });
     return up.length > 0 && up.every(function (x) { return isFull(slug, x.date); });
   }
-  // групи, позначені в даних як повні («full»), — повні завжди, навіть без даних з кабінету
+  // позначка «full» у даних сайту — запасна: діє, лише поки немає даних з кабінету.
+  // Головне джерело — /admin: збільшили там місця, і запис на цю групу знову відкрито.
   function applyStatic(slug, j) {
     j = j || { dates: {} }; j.dates = j.dates || {};
-    (EV[slug] ? EV[slug].dates : []).forEach(function (x) { if (x.full) j.dates[x.date] = { seats: (j.dates[x.date] || {}).seats || 0, left: 0 }; });
+    (EV[slug] ? EV[slug].dates : []).forEach(function (x) { if (x.full && !j.dates[x.date]) j.dates[x.date] = { seats: 0, left: 0 }; });
     return j;
   }
   function dateSeats(slug, iso) { var s = LEFT[slug]; return s && s.dates && s.dates[iso] ? s.dates[iso] : null; }
