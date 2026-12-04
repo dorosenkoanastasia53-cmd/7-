@@ -80,7 +80,8 @@ const EVENTS = {
   kino: { title: "Відкрита арттерапевтична група «Кіно про мене»", seats: 8, host: "oleksandra", dates: ["2026-12-12", "2026-12-26"] },
   piznannia: { title: "Арт-терапевтичні зустрічі «Пізнання себе»", seats: 8, host: "anastasiia-k", dates: ["2026-12-11", "2026-12-25"] },
   // «дата@час» — друга група того самого дня (окремі місця); записи без часу належать першій групі дня
-  "karta-bazhan": { title: "Створення карти бажань на 2027 рік", seats: 6, host: "anastasiia", dates: ["2026-12-06", "2026-12-20", "2026-12-20@16:00"] },
+  "karta-bazhan": { title: "Створення карти бажань на 2027 рік", seats: 6, host: "anastasiia", dates: ["2026-12-06", "2026-12-20", "2026-12-20@16:00"],
+    closed: ["2026-12-20"] }, // 20.12 12:00 — повна: нових бронювань немає, доки в /admin не збільшать кількість місць
   "moi-opory": { title: "Ресурсна зустріч «Мої опори»", seats: 8, host: "yana", dates: ["2026-12-13"] },
   pidsumky: { title: "Підсумки року — івент з психологом", seats: 8, host: "", dates: ["2026-12-27"] },
 };
@@ -99,11 +100,12 @@ const bookingDate = (b, ev) => {
 };
 const takenOn = (list, ev, date) => list.filter((b) => active(b) && bookingDate(b, ev) === date).reduce((t, b) => t + (b.people || 1), 0);
 const seatsMap = async (db) => (await db.get("event-seats")) || {};
-const capOf = (sm, slug, date) => { const o = sm[slug] || {}, v = o[date] ?? o.all ?? EVENTS[slug].seats; return Math.max(0, Math.round(+v || 0)); };
+// «закрита» дата (closed): без значення в /admin місць = 0 нових; збільшили в /admin — запис відкривається
+const capOf = (sm, slug, date) => { const o = sm[slug] || {}, ev = EVENTS[slug]; const v = o[date] ?? ((ev.closed || []).includes(date) ? 0 : o.all ?? ev.seats); return Math.max(0, Math.round(+v || 0)); };
 const nextDate = (ev) => ev.dates.find((d) => d >= today()) || ev.dates[ev.dates.length - 1];
 function seatsInfo(sm, slug, list) {
   const ev = EVENTS[slug], dates = {};
-  ev.dates.forEach((d) => { const seats = capOf(sm, slug, d); dates[d] = { seats, taken: takenOn(list, ev, d), left: Math.max(0, seats - takenOn(list, ev, d)), past: d < today() }; });
+  ev.dates.forEach((d) => { const cap = capOf(sm, slug, d), taken = takenOn(list, ev, d); dates[d] = { seats: Math.max(cap, taken), taken, left: Math.max(0, cap - taken), past: d < today() }; });
   const n = nextDate(ev);
   return { seats: dates[n].seats, left: dates[n].left, next: n, dates, defaultSeats: capOf(sm, slug, "all") };
 }
