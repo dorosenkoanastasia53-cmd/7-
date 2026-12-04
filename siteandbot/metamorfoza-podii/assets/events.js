@@ -16,7 +16,7 @@
   var today = new Date(); today.setHours(0, 0, 0, 0);
   var LEFT = {}; // slug -> {seats, left, next, dates: {YYYY-MM-DD: {seats, left}}} — з кабінету, окремо на кожну дату
 
-  function d(iso) { var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function d(iso) { var p = iso.split('@')[0].split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function dd2(iso) { var x = d(iso); return x.getDate() + '.' + ('0' + (x.getMonth() + 1)).slice(-2); }
   function isPast(iso) { return d(iso) < today; }
   function human(iso, time) { var x = d(iso); return x.getDate() + ' ' + MON[x.getMonth()] + ' (' + DOW[x.getDay()] + ')' + (time ? ', ' + time : ''); }
@@ -120,23 +120,30 @@
   // ---------- вільні місця наживо ----------
   // кількість вільних місць на сайті не показуємо — лише позначку, коли дата повна
   function seatsLabel(s) { return s && s.left <= 0 ? 'Місць немає · лист очікування' : null; }
-  function allFull(s) {
-    if (!s || !s.dates) return false;
-    var up = Object.keys(s.dates).filter(function (k) { return !isPast(k); });
-    return up.length > 0 && up.every(function (k) { return s.dates[k].left <= 0; });
+  function allFull(slug) {
+    var up = (EV[slug] ? EV[slug].dates : []).filter(function (x) { return !isPast(x.date); });
+    return up.length > 0 && up.every(function (x) { return isFull(slug, x.date); });
+  }
+  // групи, позначені в даних як повні («full»), — повні завжди, навіть без даних з кабінету
+  function applyStatic(slug, j) {
+    j = j || { dates: {} }; j.dates = j.dates || {};
+    (EV[slug] ? EV[slug].dates : []).forEach(function (x) { if (x.full) j.dates[x.date] = { seats: (j.dates[x.date] || {}).seats || 0, left: 0 }; });
+    return j;
   }
   function dateSeats(slug, iso) { var s = LEFT[slug]; return s && s.dates && s.dates[iso] ? s.dates[iso] : null; }
   function paintSeats(slug) {
     var s = LEFT[slug]; if (!s) return;
     document.querySelectorAll('[data-seats="' + slug + '"]').forEach(function (el) {
-      var iso = el.getAttribute('data-sdate'), full = iso ? !!seatsLabel(dateSeats(slug, iso)) : allFull(s);
+      var iso = el.getAttribute('data-sdate'), full = iso ? !!seatsLabel(dateSeats(slug, iso)) : allFull(slug);
       if (!el.dataset.orig) el.dataset.orig = el.textContent;
-      el.textContent = full ? 'Місць немає · лист очікування' : el.dataset.orig;
+      var alt = full && iso ? altFor(slug, iso) : null;
+      el.textContent = full ? (alt ? 'Місць немає · є група о ' + startOf(alt) : 'Місць немає · лист очікування') : el.dataset.orig;
       el.classList.toggle('full', full);
     });
     if (cur && cur.slug === slug && modal && modal.classList.contains('open')) renderDates(slug, cur.date);
   }
-  function setSeats(slug, j) { if (j && typeof j.left === 'number') { LEFT[slug] = j; paintSeats(slug); } }
+  function setSeats(slug, j) { if (j && typeof j.left === 'number') { LEFT[slug] = applyStatic(slug, j); paintSeats(slug); } }
+  Object.keys(EV).forEach(function (k) { if (EV[k].dates.some(function (x) { return x.full; })) { LEFT[k] = applyStatic(k, null); paintSeats(k); } });
   function loadSeats(only) {
     if (!API) return Promise.resolve();
     var slugs = {};
@@ -180,7 +187,7 @@
     e.dates.forEach(function (x) {
       var b = document.createElement('button'); b.type = 'button';
       var dd = d(x.date), ds = dateSeats(slug, x.date);
-      var seatTxt = ds && ds.left <= 0 ? '<i class="full">місць немає</i>' : '';
+      var seatTxt = ds && ds.left <= 0 ? '<i class="full">місць немає</i>' : x.new ? '<i class="newg">нова група</i>' : '';
       b.innerHTML = '<b>' + dd.getDate() + '.' + z(dd.getMonth() + 1) + '</b><span>' + DOW[dd.getDay()] + ', ' + x.time + '</span>' + seatTxt;
       b.setAttribute('aria-pressed', 'false');
       if (isPast(x.date)) b.disabled = true;
@@ -191,18 +198,39 @@
     choose(wanted && !isPast(wanted) ? wanted : firstFree || first);
   }
   function isFull(slug, iso) { var ds = dateSeats(slug, iso); return !!(ds && ds.left <= 0); }
+  function dateOf(slug, key) { return EV[slug].dates.filter(function (x) { return x.date === key; })[0]; }
+  function startOf(x) { return (x.time.match(/\d{1,2}:\d{2}/) || [x.time])[0]; }
+  // інша група з вільними місцями: спершу того самого дня
+  function altFor(slug, key) {
+    var day = key.split('@')[0], c = EV[slug].dates.filter(function (x) { return x.date !== key && !isPast(x.date) && !isFull(slug, x.date); });
+    return c.filter(function (x) { return x.date.split('@')[0] === day; })[0] || null;
+  }
   function choose(iso) {
     cur.date = iso;
     pick.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === iso ? 'true' : 'false'); });
-    var e = EV[cur.slug], full = iso && isFull(cur.slug, iso), half = halfOf(e);
-    var payMode = !full && !!e.pay;
+    var e = EV[cur.slug], full = iso && isFull(cur.slug, iso), half = halfOf(e), alt = full ? altFor(cur.slug, iso) : null;
+    var payMode = (!full || alt) && !!e.pay;
     // головна кнопка — справжнє посилання на оплату цієї події
     payGo.href = payMode ? e.pay : '#';
     if (payMode) { payGo.target = '_blank'; } else { payGo.removeAttribute('target'); }
-    payGo.textContent = full ? 'Записатися в лист очікування' : 'Забронювати місце';
-    modal.querySelector('.pay-hint').textContent = payMode ? 'Відкриється сторінка передоплати 50%' + (half ? ' · ' + half + ' грн' : '') + '. Решту оплачуєте на зустрічі.' : '';
-    callGo.hidden = callHint.hidden = !payMode;
-    var note = modal.querySelector('.full-note'); if (note) note.hidden = !full;
+    var note = modal.querySelector('.full-note'), x = dateOf(cur.slug, iso), dx = d(iso);
+    if (full && alt) {
+      // «на 12:00 місць немає, але відкрили ще одну групу на 16:00»
+      note.innerHTML = '😔 На жаль, на <b>' + dx.getDate() + ' ' + MON[dx.getMonth()] + ' о ' + startOf(x) + '</b> місць уже немає, але ми відкрили ще одну групу на <b>' + startOf(alt) + '</b> 🌿';
+      payGo.textContent = 'Забронювати на ' + startOf(alt);
+      modal.querySelector('.pay-hint').textContent = 'Відкриється сторінка передоплати 50%' + (half ? ' · ' + half + ' грн' : '') + '. Решту оплачуєте на зустрічі.';
+      callGo.textContent = 'Мені підходить лише ' + startOf(x);
+      callHint.textContent = 'Ми зв\'яжемося з вами і запропонуємо місце, якщо воно звільниться';
+      callGo.hidden = callHint.hidden = false;
+    } else {
+      note.textContent = 'На цю дату місць уже немає. Залиште заявку: ми напишемо, якщо місце звільниться.';
+      payGo.textContent = full ? 'Записатися в лист очікування' : 'Забронювати місце';
+      modal.querySelector('.pay-hint').textContent = payMode ? 'Відкриється сторінка передоплати 50%' + (half ? ' · ' + half + ' грн' : '') + '. Решту оплачуєте на зустрічі.' : '';
+      callGo.textContent = 'Спершу зв\'яжіться зі мною (без оплати)';
+      callHint.textContent = 'Адміністратор напише вам, відповість на питання й підтвердить запис';
+      callGo.hidden = callHint.hidden = !payMode;
+    }
+    note.hidden = !full;
   }
   function show(step) { form.hidden = step !== 'form'; stepPay.hidden = step !== 'pay'; stepDone.hidden = step !== 'done'; modal.querySelector('.sheet').scrollTop = 0; }
   function open(slug, date) {
@@ -232,8 +260,8 @@
   }
   function fillDone(ev, iso, mode) {
     var dt = ev.dates.filter(function (x) { return x.date === iso; })[0], x = d(iso);
-    stepDone.querySelector('.done-h').textContent = mode === 'wait' ? 'Дякуємо, ви в листі очікування' : mode === 'call' ? 'Дякуємо, заявку прийнято!' : 'Щиро дякуємо!';
-    stepDone.querySelector('.done-sub').textContent = mode === 'pay' ? 'Ваше місце заброньовано' : mode === 'call' ? 'Адміністратор напише вам найближчим часом і підтвердить запис' : 'Ми напишемо, щойно звільниться місце';
+    stepDone.querySelector('.done-h').textContent = mode === 'wait' ? 'Дякуємо, ви в листі очікування' : mode === 'only' ? 'Дякуємо, ми вас запамʼятали!' : mode === 'call' ? 'Дякуємо, заявку прийнято!' : 'Щиро дякуємо!';
+    stepDone.querySelector('.done-sub').textContent = mode === 'pay' ? 'Ваше місце заброньовано' : mode === 'only' ? 'Ми звʼяжемося з вами і запропонуємо місце о ' + startOf(dt) + ', якщо воно звільниться' : mode === 'call' ? 'Адміністратор напише вам найближчим часом і підтвердить запис' : 'Ми напишемо, щойно звільниться місце';
     stepDone.querySelector('.t-ev').textContent = '«' + ev.title + '» · ' + ev.kind.toLowerCase();
     stepDone.querySelector('.t-when').textContent = DOW_FULL[x.getDay()] + ', ' + x.getDate() + ' ' + MON[x.getMonth()] + ' · ' + dt.time;
     stepDone.querySelector('.done-note').textContent = mode === 'pay' ? 'Адміністратор перевірить надходження і, якщо потрібно, напише вам. Решту суми оплатите на зустрічі.' : '';
@@ -275,7 +303,7 @@
   function doBook(o) {
     var ev = EV[o.slug], dt = ev.dates.filter(function (x) { return x.date === o.date; })[0];
     var when = human(o.date, dt.time), page = location.href.split('#')[0], half = halfOf(ev), mode = o.mode;
-    var book = mode === 'wait' || !API ? Promise.resolve({ ok: false }) :
+    var book = mode === 'wait' || mode === 'only' || !API ? Promise.resolve({ ok: false }) :
       postJSON(API + '?a=event-book', { slug: o.slug, date: o.date, name: o.name, contact: o.contact, option: when + (ev.price ? ' — ' + ev.price : '') + (mode === 'pay' ? ' · передоплата 50%' : ' · просить звʼязатися'), comment: o.comment || '' })
         .catch(function () { return { ok: false }; });
     return book.then(function (b) {
@@ -283,8 +311,10 @@
       var stored = !!b.ok;
       if (stored) loadSeats(o.slug);
       var text = [
-        (mode === 'wait' ? '⏳ Лист очікування' : '🎟 Бронювання') + ' — «' + ev.title + '»',
+        (mode === 'wait' ? '⏳ Лист очікування' : mode === 'only' ? '⏳ Хоче лише цей час (місць немає)' : '🎟 Бронювання') + ' — «' + ev.title + '»',
         '📅 ' + when,
+        mode === 'only' ? '🙋 Запропонуйте місце, якщо звільниться (від групи о ' + startOf(altFor(o.slug, o.date) || dt) + ' відмовились)' : '',
+        o.from ? '↪️ Обрали нову групу о ' + startOf(dt) + ', бо на ' + startOf(dateOf(o.slug, o.from)) + ' місць немає' : '',
         ev.price ? '💳 ' + ev.price : '',
         ev.host ? '👩‍⚕️ Ведуча: ' + ev.host : '',
         mode === 'pay' ? '💸 Перейшли до оплати 50%' + (half ? ' (' + half + ' грн)' : '') + ', чекаємо «Я оплатив(ла)»' : mode === 'call' ? '📞 Просить спершу звʼязатися (без передоплати)' : '',
@@ -302,7 +332,7 @@
       });
     }).then(function () {
       store('mf_name', o.name); store('mf_contact', o.contact);
-      track('form_submit_event', (mode === 'wait' ? 'Лист очікування · ' : '') + ev.title + ' · ' + dd2(o.date));
+      track('form_submit_event', (mode === 'wait' || mode === 'only' ? 'Лист очікування · ' : '') + ev.title + ' · ' + dd2(o.date) + (o.date.indexOf('@') > 0 ? ' ' + startOf(dt) : ''));
       if (!CFG.noCors) track('event_book', (mode === 'wait' ? 'Лист очікування: ' : '') + ev.title + ' · ' + when);
       ga(mode === 'wait' ? 'join_waitlist' : 'generate_lead', { item_name: ev.title, event_date: o.date, currency: 'UAH', value: parseInt(ev.price, 10) || 0, source: SRC, utm: UTM, mode: mode });
       if (mode === 'pay') { track('pay_click', ev.title); ga('add_payment_info', { item_name: ev.title, currency: 'UAH', value: half }); }
@@ -340,9 +370,13 @@
   // головна кнопка: браузер САМ відкриває посилання на оплату (без window.open), ми лише відправляємо бронь
   payGo.addEventListener('click', function (e) {
     if (busy) { e.preventDefault(); return; }
-    var ev = EV[cur.slug], full = isFull(cur.slug, cur.date), mode = full ? 'wait' : ev.pay ? 'pay' : 'call';
+    var ev = EV[cur.slug], full = isFull(cur.slug, cur.date), alt = full ? altFor(cur.slug, cur.date) : null;
+    var mode = full && !alt ? 'wait' : ev.pay ? 'pay' : 'call';
+    var from = null;
+    if (full && alt) { from = cur.date; cur.date = alt.date; } // «Забронювати на 16:00»
     var o = collect(mode);
-    if (!o) { e.preventDefault(); return; }
+    if (!o) { if (from) cur.date = from; e.preventDefault(); return; }
+    if (from) { o.from = from; choose(alt.date); payGo.href = ev.pay; }
     if (mode !== 'pay') { e.preventDefault(); runNoPay(o); return; }
     // НЕ preventDefault: посилання відкриється саме (нова вкладка або це ж вікно в Instagram)
     savePending(o);
@@ -350,7 +384,11 @@
       .catch(function (er) { clearPending(); bookError(er, true); });
     setTimeout(function () { enterPay(o); }, 30);
   });
-  callGo.addEventListener('click', function () { var o = collect('call'); if (o) runNoPay(o); });
+  callGo.addEventListener('click', function () {
+    var full = isFull(cur.slug, cur.date), alt = full ? altFor(cur.slug, cur.date) : null;
+    var o = collect(full && alt ? 'only' : 'call'); // «Мені підходить лише 12:00» або «спершу звʼяжіться»
+    if (o) runNoPay(o);
+  });
   form.addEventListener('submit', function (e) { e.preventDefault(); payGo.click(); }); // Enter у полі
   function runNoPay(o) {
     busy = true; var b = o.mode === 'call' ? callGo : payGo, lbl = b.textContent; b.textContent = 'Надсилаємо…';

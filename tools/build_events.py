@@ -62,8 +62,11 @@ EVENTS = {
         tagline="Чого ти насправді хочеш?",
         sub="Не лише загадати, а ще й здійснити",
         lead="Зрозумієте, чого хочете саме ви, а не «як у всіх» і не «так треба», і складете план, як це здійснити.",
-        schedule="Неділі, 6 і 20 грудня", time="12:00–14:30", start="2,5 години",
-        dates=[("2026-12-06", "12:00", "14:30"), ("2026-12-20", "12:00", "14:30")],
+        schedule="Неділі, 6 і 20 грудня", time="12:00–14:30 · 20.12 ще група о 16:00", start="2,5 години",
+        # ключ «дата@час» — друга група того самого дня
+        dates=[("2026-12-06", "12:00", "14:30"), ("2026-12-20", "12:00", "14:30"), ("2026-12-20@16:00", "16:00", "18:30")],
+        full=["2026-12-20"],                       # повністю заброньовано (показуємо «місць немає»)
+        new_groups=["2026-12-20@16:00"],           # позначка «нова група»
         price="700 грн", price_note="усі матеріали включено", seats=6, seats_word="місць",
         host="Анастасія Дорошенко", host_role="психологиня, КПТ · МАК", host_photo="../assets/img/host-doroshenko.webp",
         host_bio="Інтегративний підхід: КПТ, МАК, сексологія, сімейна психологія. Дає інструменти, з якими далі можна справлятися самостійно.",
@@ -204,7 +207,7 @@ def ver(name):
 
 
 def D(iso):
-    return dt.date.fromisoformat(iso)
+    return dt.date.fromisoformat(iso.split("@")[0])
 
 
 def dd(iso):
@@ -226,7 +229,7 @@ def js_events():
         e = EVENTS[k]
         out[k] = dict(title=e["title"], kind=e["kind"], host=e["host"] or "", price=e["price"] or "", pay=e.get("pay") or "",
                       seatsText="Камерна група",
-                      dates=[dict(date=d, time=tspan(s, en), end=en) for d, s, en in e["dates"]])
+                      dates=[dict(date=d, time=tspan(s, en), end=en, full=d in e.get("full", []), new=d in e.get("new_groups", [])) for d, s, en in e["dates"]])
     return json.dumps(out, ensure_ascii=False)
 
 
@@ -291,7 +294,7 @@ def modal(multi, page=""):
    <div class="ev"></div><h3 id="reg-h"></h3><div class="meta"></div>
    {sel}
    <label class="fl">Дата</label><div class="pick"></div>
-   <p class="full-note" hidden>На цю дату місць уже немає. Оберіть іншу дату або залиште заявку: ми напишемо, якщо місце звільниться.</p>
+   <p class="full-note" hidden></p>
    <label class="fl" for="reg-name">Ваше імʼя</label>
    <input id="reg-name" autocomplete="given-name" placeholder="Як до вас звертатися" required>
    <label class="fl" for="reg-contact">Телефон або Telegram</label>
@@ -363,7 +366,7 @@ def event_page(slug):
     desc = f"{e['title']} — {e['kind'].lower()} у просторі «Метаморфоза». {e['schedule']}, {e['time']}. {e['price'] or ''}. Камерна група. {METRO}."
     facts = [f"📅 {e['schedule']}", f"🕒 {e['time']}", f"🌱 {e['start']}", f"📍 {METRO}"]
     date_cards = "\n".join(
-        f"""  <div class="date" data-date="{d}"><b>{dd(d)}</b><span><strong>{DOW_FULL[D(d).weekday()]}</strong>{tspan(s, en)}<em class="dseat" data-seats="{slug}" data-sdate="{d}"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="{slug}" data-date="{d}">Записатися</a></div>"""
+        f"""  <div class="date" data-date="{d}"><b>{dd(d)}</b><span><strong>{DOW_FULL[D(d).weekday()]}{' · <i class="newg">нова група</i>' if d in e.get("new_groups", []) else ''}</strong>{tspan(s, en)}<em class="dseat" data-seats="{slug}" data-sdate="{d}"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="{slug}" data-date="{d}">Записатися</a></div>"""
         for d, s, en in e["dates"])
     benefits = "\n".join(f'    <div class="card"><div class="i">{i}</div><b>{E(t)}</b><p>{E(p)}</p></div>' for i, t, p in e["benefits"])
     ticks = "".join(f"<span>{E(t)}</span>" for t in e["ticks"])
@@ -448,7 +451,7 @@ def calendar_page():
     occ.sort()
     by_day = {}
     for o in occ:
-        by_day.setdefault(o[0], []).append(o)
+        by_day.setdefault(o[0].split("@")[0], []).append(o)
 
     cells = "".join(f'<div class="dow">{x}</div>' for x in DOW)
     for week in calendar.Calendar(0).monthdatescalendar(y, m):
@@ -470,7 +473,7 @@ def calendar_page():
         e = EVENTS[k]; wd = DOW_FULL[D(d).weekday()]
         rows += f"""  <div class="row" data-date="{d}" data-reg="" data-title="{E(e['title'])}" data-when="{wd}, {tspan(s, en)}" style="--ec:{e['color']}">
     <div class="d">{dd(d)}</div><div class="w"><b>{wd}</b>{tspan(s, en)}</div>
-    <div class="ti"><a href="../{k}/"><span class="bar"></span>{E(e['title'])}</a><small>{E(e['kind'])} · {E(e['price'] or 'ціна в директі')}</small></div>
+    <div class="ti"><a href="../{k}/"><span class="bar"></span>{E(e['title'])}</a><small>{'<b class="newg">нова група</b> · ' if d in e.get("new_groups", []) else ''}{E(e['kind'])} · {E(e['price'] or 'ціна в директі')}</small></div>
     <div class="s">🔥 <span data-seats="{k}" data-sdate="{d}">{seats_text(e)}</span></div>
     <a class="btn btn-red btn-sm" href="#" data-reg="{k}" data-date="{d}">Записатися</a>
   </div>
@@ -484,7 +487,7 @@ def calendar_page():
     progs = ""
     for k in ORDER:
         e = EVENTS[k]
-        ds = ", ".join(dd(d) for d, *_ in e["dates"])
+        ds = ", ".join(dict.fromkeys(dd(d) for d, *_ in e["dates"]))
         progs += f"""  <a class="prog" href="../{k}/" style="--ec:{e['color']}"><div class="top"><small>{E(e['kind'])}</small><b>{E(e['title'])}</b></div>
     <div class="bd"><span>{E(e['sub'])}</span><span class="m">{ds} · {e['time']}</span><span>{E(e['price'] or 'Ціна в директі')} · 🔥 <span data-seats="{k}">{seats_text(e)}</span></span><span class="go">Детальніше →</span></div></a>
 """

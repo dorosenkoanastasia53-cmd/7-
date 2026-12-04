@@ -265,3 +265,5 @@ footer .addr a{color:var(--gold)}
 .callgo{margin-top:10px!important}
 .call-hint{font-size:12px;color:var(--light);text-align:center;margin-top:6px}
 .call-hint[hidden],.callgo[hidden]{display:none!important}
+.newg{font-style:normal;color:var(--berry);font-weight:500}
+.full-note b{color:var(--berry)}
