@@ -495,35 +495,61 @@ async function renderBookings() {
   const active = d.bookings.filter((b) => b.status !== "cancelled");
   const order = { new: 0, confirmed: 1, cancelled: 2 };
   const list = [...d.bookings].sort((a, b) => order[a.status] - order[b.status] || b.created.localeCompare(a.created));
-  $("#bkBody").innerHTML = `<div class="stat">
-      <div><b>${d.left}</b><span>вільних місць з ${d.seats}</span></div>
+  const DOWS = ["нд", "пн", "вт", "ср", "чт", "пт", "сб"];
+  const dlab = (k) => { if (!k) return "без дати"; const [dd, tm] = k.split("@"), x = new Date(dd + "T12:00:00"); return `${x.getDate()}.${pad(x.getMonth() + 1)} (${DOWS[x.getDay()]})${tm ? " " + tm : ""}`; };
+  const dkeys = Object.keys(d.dates || {});
+  state.bkDate = dkeys.includes(state.bkDate) || state.bkDate === "" ? state.bkDate : "";
+  const shown = state.bkDate ? list.filter((b) => b.date === state.bkDate) : list;
+  $("#bkBody").innerHTML = `<div class="card"><h3>Місця по датах</h3>
+      <table class="list"><tr><th>Дата</th><th>Зайнято</th><th>Вільно</th><th>Усього місць</th><th></th></tr>${dkeys.map((k) => { const x = d.dates[k]; return `<tr${x.past ? ' style="opacity:.5"' : ""}>
+        <td><b>${dlab(k)}</b>${x.past ? ' <span class="muted">минула</span>' : ""}</td><td>${x.taken}</td><td><b style="color:${x.left ? "inherit" : "#b3261e"}">${x.left ? x.left : "немає"}</b></td>
+        <td><input type="number" min="${x.taken}" max="500" value="${x.seats}" data-seatdate="${k}" style="width:80px"></td>
+        <td><button class="btn sm" data-saveseats="${k}">Зберегти</button></td></tr>`; }).join("")}</table>
+      <p class="muted" style="margin-top:8px">Сайт не прийме бронювання, якщо на дату не лишилось місць. Менше, ніж уже зайнято, поставити не можна. Скасований запис звільняє місце.</p>
+    </div>
+    <div class="stat">
+      <div><b>${d.left}</b><span>вільних місць з ${d.seats} на найближчу дату (${dlab(d.next)})</span></div>
       <div><b>${d.bookings.filter((b) => b.status === "new").length}</b><span>нових (чекають підтвердження)</span></div>
       <div><b>${d.bookings.filter((b) => b.status === "confirmed").length}</b><span>підтверджено</span></div>
       <div><b>${d.bookings.filter((b) => b.status === "cancelled").length}</b><span>скасовано</span></div>
     </div>
-    <div class="card"><h3>${esc(d.title)}</h3>
-      ${list.length ? `<table class="list"><tr><th>Учасниця</th><th>Що обрала</th><th>Статус</th><th></th></tr>${list.map((b) => `<tr>
+    <div class="card"><div class="bar" style="margin:0 0 8px"><h3 style="margin:0">${esc(d.title)}</h3>
+      <select id="bkDateSel"><option value="">Усі дати</option>${dkeys.map((k) => `<option value="${k}" ${k === state.bkDate ? "selected" : ""}>${dlab(k)}</option>`).join("")}</select></div>
+      ${shown.length ? `<table class="list"><tr><th>Учасниця</th><th>Дата</th><th>Що обрала</th><th>Статус</th><th></th></tr>${shown.map((b) => `<tr>
         <td>${esc(b.name)}${b.people > 1 ? " +1" : ""}<div class="muted">${esc(b.contact)}${b.comment ? " · " + esc(b.comment) : ""}</div><div class="muted">${new Date(b.created).toLocaleDateString("uk-UA")} · ${esc(b.source || "")}</div></td>
+        <td><select data-movedate="${b.id}" style="min-width:110px">${b.date ? "" : '<option value="">без дати</option>'}${dkeys.map((k) => `<option value="${k}" ${k === b.date ? "selected" : ""}>${dlab(k)}</option>`).join("")}</select></td>
         <td>${esc(b.option || "—")}</td>
         <td><span class="tag ${BK_STATUS[b.status][1]}">${BK_STATUS[b.status][0]}</span></td>
         <td><div class="row">${b.status !== "confirmed" ? `<button class="btn sm" data-st="confirmed" data-id="${b.id}">Підтвердити</button>` : ""}${b.status !== "cancelled" ? `<button class="btn danger sm" data-st="cancelled" data-id="${b.id}">Скасувати</button>` : `<button class="btn out sm" data-st="new" data-id="${b.id}">Відновити</button>`}</div></td></tr>`).join("")}</table>`
       : `<p class="muted">Записів ще немає. Вони зʼявляться тут, щойно хтось забронює місце на сайті, або додайте запис вручну.</p>`}
     </div>
     <p class="muted">Вільні місця на сайті рахуються автоматично: нові й підтверджені записи займають місце, скасовані — звільняють.</p>`;
+  const ds = $("#bkDateSel"); if (ds) ds.addEventListener("change", () => { state.bkDate = ds.value; renderBookings(); });
+  $("#bkBody").addEventListener("change", async (e) => {
+    const m = e.target.closest("[data-movedate]"); if (!m || !m.value) return;
+    try { await api("event-booking-save", { slug: state.evSlug, id: m.dataset.movedate, date: m.value }); renderBookings(); } catch (err) { alert(err.message); renderBookings(); }
+  });
   $("#bkBody").addEventListener("click", async (e) => {
+    const sv = e.target.closest("[data-saveseats]");
+    if (sv) {
+      const inp = $(`[data-seatdate="${sv.dataset.saveseats}"]`);
+      try { await api("event-seats-save", { slug: state.evSlug, date: sv.dataset.saveseats, seats: +inp.value }); renderBookings(); } catch (err) { alert(err.message); }
+      return;
+    }
     const b = e.target.closest("[data-st]"); if (!b) return;
     if (b.dataset.st === "cancelled" && !confirm("Скасувати цей запис? Місце звільниться.")) return;
     try { await api("event-booking-save", { slug: state.evSlug, id: b.dataset.id, status: b.dataset.st }); renderBookings(); } catch (err) { alert(err.message); }
   });
   $("#bkAdd").addEventListener("click", () => {
     openModal(`<h3>Новий запис</h3>
+      <label>Дата<select id="nbDate">${dkeys.filter((k) => !d.dates[k].past).map((k) => `<option value="${k}" ${k === state.bkDate ? "selected" : ""}>${dlab(k)} — вільно ${d.dates[k].left}</option>`).join("")}</select></label>
       <label>Імʼя<input id="nbName"></label><label>Контакт (Telegram / телефон)<input id="nbContact"></label>
       <label>Що обрала<input id="nbOpt" placeholder="напр. Перший візит / Пакет 6 зустрічей"></label>
       <label>Статус<select id="nbSt"><option value="confirmed">Підтверджено</option><option value="new">Нова</option></select></label>
       <label>Коментар<input id="nbCom"></label>
       <div class="row"><button class="btn" id="nbSave">Додати</button><button class="btn out" onclick="closeModal()">Скасувати</button></div><div id="nbMsg"></div>`);
     $("#nbSave").addEventListener("click", async () => {
-      try { await api("event-booking-save", { slug: state.evSlug, name: $("#nbName").value, contact: $("#nbContact").value, option: $("#nbOpt").value, status: $("#nbSt").value, comment: $("#nbCom").value }); closeModal(); renderBookings(); }
+      try { await api("event-booking-save", { slug: state.evSlug, date: $("#nbDate").value, name: $("#nbName").value, contact: $("#nbContact").value, option: $("#nbOpt").value, status: $("#nbSt").value, comment: $("#nbCom").value }); closeModal(); renderBookings(); }
       catch (err) { toast($("#nbMsg"), err.message); }
     });
   });
@@ -534,13 +560,19 @@ const EVENT_NAMES = {
   booking_click: "«Записатися» (меню / картка фахівця)", choose_specialist: "«Обрати фахівця» на головному екрані", first_session_click: "Перша зустріч −20%",
   specialist_open: "Відкрили картку фахівця", slot_pick: "Обрали вільну годину", event_open: "«Детальніше про зустріч»", event_register: "«Зареєструватися» на подію",
   form_submit_psy: "✅ Заявка до психолога", form_submit_event: "✅ Реєстрація на подію", pay_click: "«Оплатити онлайн»",
-  telegram_click: "Telegram", instagram_click: "Instagram", map_click: "Адреса на карті", rent_click: "«Деталі оренди»", promo_click: "Чорна пʼятниця (банер і кнопки акції)", qr_zapys: "QR / посилання /zapys", qr_podii: "QR / посилання /podii", qr_rivnovaha: "Відкрили сторінку «Точка рівноваги»", event_book_click: "«Забронювати місце» на сторінках груп", event_book: "✅ Бронювання на групи (зі сторінок груп)", page_kino: "Відкрили сторінку «Кіно про мене»", page_piznannia: "Відкрили сторінку «Пізнання себе»", quiz_start: "Почали опитування «Підібрати фахівця»", quiz_done: "✅ Пройшли опитування (кого порадило першим)",
+  telegram_click: "Telegram", instagram_click: "Instagram", map_click: "Адреса на карті", rent_click: "«Деталі оренди»", promo_click: "Чорна пʼятниця (банер і кнопки акції)", qr_zapys: "QR / посилання /zapys", qr_podii: "Календар подій /podii", ev_scroll: "Прокрутка", ev_ad: "Реклама (utm)", qr_rivnovaha: "Відкрили сторінку «Точка рівноваги»", event_book_click: "«Забронювати місце» на сторінках груп", event_book: "✅ Бронювання на групи (зі сторінок груп)", page_kino: "Відкрили сторінку «Кіно про мене»", page_piznannia: "Відкрили сторінку «Пізнання себе»", page_rivnovaha: "Відкрили сторінку «Точка рівноваги»", page_karta_bazhan: "Відкрили сторінку «Карта бажань»", page_pidsumky: "Відкрили сторінку «Підсумки року»", quiz_start: "Почали опитування «Підібрати фахівця»", quiz_done: "✅ Пройшли опитування (кого порадило першим)",
 };
 async function renderVisits() {
   const v = $("#view");
-  v.innerHTML = `<div class="bar"><h2>Відвідування сайту</h2>${monthNav()}</div><div id="vBody">Завантаження…</div>`;
+  const pd = state.visitScope === "podii";
+  v.innerHTML = `<div class="bar"><h2>Відвідування сайту</h2>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm ${pd ? "out" : ""}" data-scope="all">Весь сайт</button><button class="btn sm ${pd ? "" : "out"}" data-scope="podii">Сайт подій</button></div>
+      ${monthNav()}</div><div id="vBody">Завантаження…</div>`;
   bindMonth(renderVisits);
-  const d = await api("analytics", null, { month: state.month });
+  v.querySelectorAll("[data-scope]").forEach((b) => b.addEventListener("click", () => { state.visitScope = b.dataset.scope; renderVisits(); }));
+  const d = await api("analytics", null, { month: state.month, scope: pd ? "podii" : "all" });
+  d.events ||= {}; d.sources ||= {}; d.days ||= {};
+  if (pd) Object.values(d.events).forEach((ev) => Object.keys(ev).forEach((l) => { const k = l.replace(/^Події:\s*/, ""); if (k !== l) { ev[k] = (ev[k] || 0) + ev[l]; delete ev[l]; } }));
   const [y, m] = state.month.split("-").map(Number), n = new Date(y, m, 0).getDate();
   const days = Array.from({ length: n }, (_, i) => { const k = `${state.month}-${pad(i + 1)}`; return { k, day: i + 1, views: 0, visitors: 0, seconds: 0, ...(d.days[k] || {}) }; });
   const dur = (sec) => { sec = Math.round(sec); return sec < 60 ? `${sec} с` : `${Math.floor(sec / 60)} хв ${String(sec % 60).padStart(2, "0")} с`; };
@@ -558,6 +590,16 @@ async function renderVisits() {
       <div><b>${leads}</b><span>заявок і реєстрацій</span></div>
       <div><b>${visitors ? ((leads / visitors) * 100).toFixed(1) : "0"}%</b><span>конверсія у заявку</span></div>
     </div>
+    ${pd ? (() => {
+      const sc = d.events.ev_scroll || {}, opened = sum("views");
+      const steps = [["Відкрили сайт подій", opened], ["Відкрили сторінку події", count("event_open")], ["Натиснули «Записатися»", count("event_book_click")],
+        ["Почали заповнювати форму", count("event_register")], ["✅ Надіслали заявку", count("form_submit_event")], ["💸 Перейшли до оплати 50%", count("pay_click")]];
+      return `<div class="split"><div class="card"><h3>Воронка запису</h3><div class="bars-list">${steps.map(([k, c]) => `<div><span>${k}<div class="mini"><i style="width:${Math.round((c / Math.max(1, opened)) * 100)}%"></i></div><small>${opened ? Math.round((c / opened) * 100) : 0}% від тих, хто відкрив</small></span><b>${c}</b></div>`).join("")}</div></div>
+        <div><div class="card"><h3>Заявки по подіях</h3><div class="bars-list">${listOf(d.events.form_submit_event || {}, count("form_submit_event"))}</div></div>
+        <div class="card"><h3>Які події відкривають</h3><div class="bars-list">${listOf(d.events.event_open || {}, count("event_open"))}</div></div></div></div>
+        <div class="split"><div class="card"><h3>З якої реклами (utm_content / utm_campaign)</h3><div class="bars-list">${listOf(d.events.ev_ad || {}, count("ev_ad"))}</div><p class="muted" style="margin-top:8px">У рекламі додавайте до посилання <code>?utm_source=ig&amp;utm_content=назва</code></p></div>
+        <div class="card"><h3>Як далеко прокручують</h3><div class="bars-list">${["25%", "50%", "75%", "100%"].filter((k) => sc[k]).map((k) => `<div><span>До ${k} сторінки<div class="mini"><i style="width:${Math.round((sc[k] / Math.max(1, opened)) * 100)}%"></i></div></span><b>${sc[k]}</b></div>`).join("") || `<p class="muted">Ще немає даних</p>`}</div></div></div>`;
+    })() : ""}
     <div class="card"><h3>Відвідувачі по днях</h3>
       <div class="chart" id="vChart">${days.map((x) => `<div class="col" data-tip="${x.day} ${MONTHS[m - 1]}: ${x.visitors} відвідувачів · ${x.views} переглядів"><div class="bar" style="height:${(x.visitors / max) * 100}%"></div>${x === peak && x.visitors ? `<span class="peak">${x.visitors}</span>` : ""}</div>`).join("")}</div>
       <div class="chart-x">${days.map((x) => `<span>${x.day % 5 === 1 ? x.day : ""}</span>`).join("")}</div>
@@ -574,7 +616,7 @@ async function renderVisits() {
         return tot ? order.map((k) => `<div><span>${k}<div class="mini"><i style="width:${Math.round(((tb[k] || 0) / tot) * 100)}%"></i></div></span><b>${tb[k] || 0}</b></div>`).join("") : `<p class="muted">Ще немає даних</p>`;
       })()}</div></div>
       <div class="card"><h3>Звідки приходять</h3><div class="bars-list">${listOf(d.sources, visitors)}</div></div>
-      <div class="card"><h3>Які фахівці цікавлять</h3><div class="bars-list">${listOf(d.events.specialist_open || {}, count("specialist_open"))}</div></div></div>
+      ${pd ? "" : `<div class="card"><h3>Які фахівці цікавлять</h3><div class="bars-list">${listOf(d.events.specialist_open || {}, count("specialist_open"))}</div></div>`}</div>
     </div>
     <p class="muted">Статистика анонімна: без cookies, IP-адрес та імен. Відвідувач рахується один раз на день.</p>`;
   let tip = document.querySelector(".tip");

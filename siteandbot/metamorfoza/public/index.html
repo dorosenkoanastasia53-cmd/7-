@@ -1521,7 +1521,8 @@ function loadEventSeats() {
   document.querySelectorAll("[data-seats]").forEach(async (el) => {
     try {
       const j = await (await fetch(`/.netlify/functions/api?a=event-seats&slug=${el.dataset.seats}`)).json();
-      if (j.ok) el.textContent = j.left ? `Залишилось ${j.left} з ${j.seats} місць · бронювання без передоплати` : "Місць немає — можна записатися в лист очікування";
+      // кількість місць не показуємо: лише «місць небагато» або «місць немає»
+      if (j.ok) el.textContent = j.left ? "Камерна група · місць небагато" : "Місць немає — можна записатися в лист очікування";
     } catch {}
   });
 }
