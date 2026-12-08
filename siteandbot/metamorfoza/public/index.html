@@ -221,6 +221,33 @@ nav{position:sticky;top:0;z-index:100;background:rgba(251,248,245,.94);backdrop-
 .ev-thumb{float:right;width:84px;height:auto;max-height:110px;object-fit:cover;border-radius:10px;margin:0 0 8px 12px;box-shadow:0 4px 14px rgba(44,32,24,.12);cursor:zoom-in}
 .ev-body{overflow:hidden}
 
+/* QUIZ */
+.quiz-sec{background:var(--accent-soft);padding:56px 0}
+.quiz-box{display:flex;align-items:center;justify-content:space-between;gap:28px;flex-wrap:wrap}
+.quiz-box .s-sub{margin-bottom:0}
+.modal-box.quiz-modal{grid-template-columns:1fr;max-width:640px}
+.qz{padding:30px}
+.qz-progress{height:6px;background:var(--sand);border-radius:6px;overflow:hidden;margin-bottom:18px}
+.qz-progress i{display:block;height:100%;background:var(--accent);transition:width .3s}
+.qz-step{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--light);font-weight:500}
+.qz h3{font-family:var(--serif);font-weight:400;font-size:30px;line-height:1.15;margin:6px 0 4px}
+.qz .hint{font-size:13px;color:var(--light);margin-bottom:14px}
+.qz-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qz-opt{border:1.5px solid var(--clay);background:#fff;border-radius:12px;padding:12px 14px;text-align:left;font-size:14px;color:var(--dark);font-family:var(--sans);cursor:pointer;transition:all .15s}
+.qz-opt:hover{border-color:var(--accent)}
+.qz-opt.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:400}
+.qz-nav{display:flex;justify-content:space-between;gap:10px;margin-top:20px}
+.qz-res{display:grid;gap:12px;margin-top:10px}
+.qz-card{display:grid;grid-template-columns:72px 1fr;gap:14px;align-items:start;border:1.5px solid var(--sand);border-radius:14px;padding:12px}
+.qz-card.best{border-color:var(--accent)}
+.qz-card img,.qz-card .sp-initials{width:72px;height:88px;object-fit:cover;object-position:center 20%;border-radius:999px 999px 10px 10px;font-size:28px}
+.qz-card h4{font-family:var(--serif);font-weight:400;font-size:22px;line-height:1.1}
+.qz-match{display:inline-block;background:var(--accent);color:#fff;border-radius:100px;padding:2px 10px;font-size:11px;margin:4px 0}
+.qz-why{font-size:13px;color:var(--mid);margin:4px 0 8px}
+.qz-why b{color:var(--accent);font-weight:400}
+.qz-card .row{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:760px){.qz{padding:22px 18px}.qz-opts{grid-template-columns:1fr}.qz h3{font-size:25px}}
+
 /* SPECIALISTS */
 .specialists{background:#fff}
 .sp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
@@ -463,6 +490,7 @@ footer{background:#0B240A;color:var(--light);padding:40px 0;font-size:13px}
       <p>Місце, де зміни стають можливими. Команда фахівців, яка допоможе пройти шлях від тривоги та розгубленості — до опори, ясності й контакту з собою.</p>
       <div class="hero-btns">
         <a href="#specialists" class="btn btn-main" data-track="choose_specialist" data-label="Головний екран">Обрати фахівця</a>
+        <button class="btn btn-out" onclick="openQuiz()" data-track="quiz_start" data-label="Головний екран">Пройти опитування</button>
         <a href="#events" class="btn btn-out">Події та зустрічі</a>
       </div>
       <a href="#first" class="hero-promo" data-track="first_session_click" data-label="Головний екран"><b id="heroDisc">−20%</b> <span id="heroPromoText">на діагностичну сесію — прийдіть познайомитися з фахівцем</span> →</a>
@@ -555,6 +583,18 @@ footer{background:#0B240A;color:var(--light);padding:40px 0;font-size:13px}
       <button class="btn btn-main" style="width:100%;margin-top:22px" onclick="bookFirst()" data-track="first_session_click" data-label="Блок «Перша зустріч»">Записатися на знайомство</button>
       <p class="first-note">Не знаєте, кого обрати? Залиште заявку — адміністратор підбере фахівця під ваш запит.</p>
     </div>
+  </div>
+</section>
+
+<!-- QUIZ -->
+<section id="quiz" class="quiz-sec">
+  <div class="wrap quiz-box">
+    <div>
+      <div class="s-label">Підбір фахівця</div>
+      <h2 class="s-title">Не знаєте, кого обрати?</h2>
+      <p class="s-sub">Пройдіть швидке опитування — 6 запитань, близько хвилини. Ми покажемо фахівців, які підходять саме вам: за запитом, віком, бюджетом, форматом і вільним часом.</p>
+    </div>
+    <button class="btn btn-main" onclick="openQuiz()" data-track="quiz_start" data-label="Блок «Підбір фахівця»">Підібрати фахівця →</button>
   </div>
 </section>
 
@@ -1456,6 +1496,7 @@ function renderEvents() {
 function openEvent(i) {
   const e = EVENTS[i];
   track("event_open", e.title.slice(0, 60));
+  $("#modalBox").onclick = null;
   $("#modalBox").className = "modal-box ev-modal";
   $("#modalBox").innerHTML = `
     <button class="modal-close" onclick="closeModal()" aria-label="Закрити">×</button>
@@ -1525,6 +1566,7 @@ const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : n 
 function slotCount(s) { return slotsOf(s).filter((x) => x.free).length; }
 
 function openModal(id) {
+  $("#modalBox").onclick = null;
   const s = byId(id);
   $("#modalBox").className = "modal-box";
   $("#modalBox").innerHTML = `
@@ -1634,6 +1676,115 @@ function showTab(id) {
   document.querySelectorAll(".tab-pane").forEach((f) => { f.hidden = f.id !== id; });
 }
 document.querySelector(".tabs").addEventListener("click", (e) => { const t = e.target.closest(".tab"); if (t) showTab(t.dataset.tab); });
+
+
+// ---------- Опитування «Підібрати фахівця»
+const QUIZ = [
+  { id: "topic", q: "З чим хочете попрацювати?", hint: "Можна обрати кілька", multi: true, opts: [
+    ["anx", "Тривога, панічні атаки", /тривог|панічн/], ["rel", "Стосунки, партнер, близькі", /стосун|сепарац|конфлікт/],
+    ["self", "Самооцінка, впевненість", /самооцін|самоцін|впевнен|перфекц|самокрит/], ["burn", "Вигорання, стрес, втома", /вигоран|стрес|виснаж|прокрастин/],
+    ["trauma", "Травма, втрата, горе", /травм|птср|втрат|горе|горюв/], ["mood", "Пригнічений стан, депресія", /депрес/],
+    ["food", "Харчова поведінка", /харчов|рхп|переїдан/], ["find", "Пошук себе, зміни, кризи", /пошук себе|самовизнач|криз|змін|адаптац|еміграц/],
+    ["family", "Батьківство, сімʼя", /батьків|сімей|сімʼ|сім'/], ["other", "Ще не знаю / інше", null] ] },
+  { id: "who", q: "Для кого шукаєте фахівця?", opts: [["me", "Для себе"], ["pair", "Для пари"], ["teen", "Для підлітка (14–17 років)"], ["family", "Для сімʼї"]] },
+  { id: "age", q: "Ваш вік?", hint: "Деякі фахівці працюють лише з дорослими", skip: (a) => a.who !== "me", opts: [["16", "16–17 років"], ["18", "18–30"], ["31", "31–45"], ["46", "46+"]] },
+  { id: "format", q: "Як зручніше зустрічатися?", opts: [["offline", "Офлайн у центрі (м. Кловська)"], ["online", "Онлайн"], ["any", "Не важливо"]] },
+  { id: "budget", q: "Комфортний бюджет за одну сесію?", hint: "Перша зустріч — зі знижкою", opts: [["1000", "до 1 000 грн"], ["1300", "до 1 300 грн"], ["1500", "до 1 500 грн"], ["any", "Не важливо"]] },
+  { id: "time", q: "Коли вам зручно?", hint: "Можна обрати кілька", multi: true, opts: [["morning", "Будні, зранку"], ["day", "Будні, вдень"], ["evening", "Будні, ввечері"], ["weekend", "Вихідні"], ["anytime", "Будь-коли"]] },
+  { id: "method", q: "Чи важливий підхід?", hint: "Якщо не знаєте — це нормально, підберемо", opts: [["cbt", "Доказовий, КПТ — конкретні інструменти"], ["gestalt", "Гештальт — почуття й контакт"], ["art", "Творчі методи, арт-терапія, МАК"], ["any", "Не знаю / не важливо"]] },
+];
+const quiz = { step: 0, a: {} };
+function quizSteps() { return QUIZ.filter((x) => !x.skip || !x.skip(quiz.a)); }
+function openQuiz() {
+  quiz.step = 0; quiz.a = {};
+  $("#modalBox").className = "modal-box quiz-modal";
+  $("#modal").classList.add("open"); document.body.style.overflow = "hidden";
+  renderQuiz();
+}
+function renderQuiz() {
+  const steps = quizSteps(), st = steps[quiz.step];
+  if (!st) return quizResult();
+  const val = quiz.a[st.id], on = (k) => (st.multi ? (val || []).includes(k) : val === k);
+  $("#modalBox").innerHTML = `<button class="modal-close" onclick="closeModal()" aria-label="Закрити">×</button><div class="qz">
+    <div class="qz-progress"><i style="width:${Math.round((quiz.step / steps.length) * 100)}%"></i></div>
+    <div class="qz-step">Запитання ${quiz.step + 1} з ${steps.length}</div>
+    <h3>${st.q}</h3>${st.hint ? `<div class="hint">${st.hint}</div>` : `<div class="hint">&nbsp;</div>`}
+    <div class="qz-opts">${st.opts.map(([k, t]) => `<button class="qz-opt ${on(k) ? "on" : ""}" data-k="${k}">${t}</button>`).join("")}</div>
+    <div class="qz-nav">${quiz.step ? `<button class="btn btn-out btn-sm" data-nav="back">← Назад</button>` : "<span></span>"}
+      ${st.multi ? `<button class="btn btn-main btn-sm" data-nav="next" ${val && val.length ? "" : "disabled style='opacity:.5'"}>Далі →</button>` : ""}</div></div>`;
+  $("#modalBox").onclick = (e) => {
+    const o = e.target.closest(".qz-opt"), n = e.target.closest("[data-nav]");
+    if (o) {
+      const k = o.dataset.k;
+      if (st.multi) { const arr = new Set(quiz.a[st.id] || []); arr.has(k) ? arr.delete(k) : arr.add(k); if (k === "anytime" || k === "other") arr.clear(), arr.add(k); else arr.delete("anytime"), arr.delete("other"); quiz.a[st.id] = [...arr]; renderQuiz(); }
+      else { quiz.a[st.id] = k; quiz.step++; renderQuiz(); }
+    }
+    if (n) { quiz.step += n.dataset.nav === "back" ? -1 : 1; renderQuiz(); }
+  };
+}
+const slotKind = (x) => { const wd = (x.date.getDay() + 6) % 7, h = +x.time.slice(0, 2); return wd >= 5 ? "weekend" : h < 12 ? "morning" : h < 17 ? "day" : "evening"; };
+function scoreSpecialist(s, a) {
+  const text = spText(s) + " " + (s.approach || "").toLowerCase(), why = [], warn = [];
+  let score = 0, max = 0;
+  // запит
+  const topics = (a.topic || []).filter((k) => k !== "other");
+  topics.forEach((k) => { const re = QUIZ[0].opts.find((o) => o[0] === k)[2]; max += 3; if (re.test(text)) { score += 3; why.push(QUIZ[0].opts.find((o) => o[0] === k)[1].split(",")[0].toLowerCase()); } });
+  // для кого / вік
+  const cl = s.clients.join(" ").toLowerCase();
+  if (a.who === "pair" && !/пар/.test(cl)) return null;
+  if (a.who === "family" && !/сімʼ|сім'|сімей|батьк/.test(cl + " " + text)) return null;
+  if ((a.who === "teen" || a.age === "16") && !/підліт|16\+/.test(cl)) return null;
+  if (a.who === "pair" || a.who === "family" || a.who === "teen") why.push(a.who === "pair" ? "працює з парами" : a.who === "family" ? "працює з сімʼями" : "працює з підлітками");
+  // формат
+  const f = s.formats.join(" ").toLowerCase();
+  if (a.format === "offline" && !/офлайн/.test(f)) return null;
+  if (a.format === "online" && /онлайн/.test(f)) { score += 1; max += 1; }
+  // бюджет
+  const price = Math.min(...known(s));
+  if (a.budget && a.budget !== "any") { max += 2; if (price <= +a.budget) { score += 2; why.push(`ціна ${money(price)}`); } else warn.push(`трохи вище бюджету — ${money(price)}`); }
+  // підхід
+  const m = { cbt: /кпт|когнітивн|доказов/, gestalt: /гештальт/, art: /арт|мак|творч|позитивн/ }[a.method];
+  if (m) { max += 2; if (m.test(text)) { score += 2; why.push({ cbt: "КПТ", gestalt: "гештальт", art: "творчі методи" }[a.method]); } }
+  // вільний час
+  if (s.status === "full") warn.push("зараз лист очікування");
+  const times = (a.time || []).filter((t) => t !== "anytime");
+  if (times.length && SCHEDULE && SCHEDULE.length) {
+    const free = slotsOf(s).filter((x) => x.free && times.includes(slotKind(x)));
+    max += 2; if (free.length) { score += 2; why.push("є вільні вікна у зручний час"); }
+  }
+  if (s.status !== "full") score += 0.5;
+  max += 0.5;
+  return { s, pct: Math.round((score / max) * 100), why, warn };
+}
+function quizResult() {
+  const a = quiz.a;
+  const res = SPECIALISTS.map((s) => scoreSpecialist(s, a)).filter(Boolean).sort((x, y) => y.pct - x.pct).slice(0, 3);
+  track("quiz_done", res[0] ? res[0].s.name : "без збігів");
+  const summary = quizSummary();
+  $("#modalBox").innerHTML = `<button class="modal-close" onclick="closeModal()" aria-label="Закрити">×</button><div class="qz">
+    <div class="qz-progress"><i style="width:100%"></i></div>
+    <div class="qz-step">Результат</div>
+    <h3>${res.length ? "Вам можуть підійти" : "Підберемо разом"}</h3>
+    <div class="hint">${res.length ? "Перша зустріч — знайомство зі знижкою: ви нічим не зобовʼязані, якщо не відчуєте контакту." : "За такими відповідями точного збігу немає — залиште заявку, і адміністратор підбере фахівця вручну."}</div>
+    <div class="qz-res">${res.map((r, i) => `<div class="qz-card ${i ? "" : "best"}">${photoHTML(r.s)}<div>
+      <h4>${esc(r.s.name)}</h4><span class="qz-match">${i ? "" : "Найкращий збіг · "}${r.pct}%</span>
+      <div class="qz-why">${r.why.length ? "Підходить: <b>" + esc(r.why.join(", ")) + "</b>" : esc(r.s.subtitle || "")}${r.warn.length ? `<br><span style="color:var(--busy)">${esc(r.warn.join(" · "))}</span>` : ""}</div>
+      <div class="row"><button class="btn btn-main btn-sm" data-book="${r.s.id}">Записатися</button><button class="btn btn-out btn-sm" data-more="${r.s.id}">Детальніше</button></div></div></div>`).join("")}</div>
+    <div class="qz-nav"><button class="btn btn-out btn-sm" data-nav="restart">Пройти ще раз</button><button class="btn btn-main btn-sm" data-nav="admin">Нехай адміністратор підбере</button></div></div>`;
+  $("#modalBox").onclick = (e) => {
+    const b = e.target.closest("[data-book]"), mo = e.target.closest("[data-more]"), n = e.target.closest("[data-nav]");
+    if (b) { $("#modalBox").onclick = null; bookSpec(b.dataset.book); $("#bookForm").request.value = summary; }
+    if (mo) { $("#modalBox").onclick = null; openModal(mo.dataset.more); }
+    if (n && n.dataset.nav === "restart") openQuiz();
+    if (n && n.dataset.nav === "admin") { $("#modalBox").onclick = null; bookFirst(); $("#bookForm").request.value = summary; closeModal(); $("#booking").scrollIntoView(); }
+  };
+}
+function quizSummary() {
+  return "Відповіді з опитування: " + quizSteps().map((st) => {
+    const v = [].concat(quiz.a[st.id] || []).map((k) => (st.opts.find((o) => o[0] === k) || [, k])[1]).join(", ");
+    return v ? `${st.q.replace("?", "")} — ${v}` : "";
+  }).filter(Boolean).join("; ");
+}
 
 function bookSpec(id, time) {
   track(time ? "slot_pick" : "booking_click", (byId(id) || {}).name || "Фахівець");
