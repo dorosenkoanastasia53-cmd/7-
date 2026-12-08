@@ -241,6 +241,12 @@ nav{position:sticky;top:0;z-index:100;background:rgba(251,248,245,.94);backdrop-
 .qz-opt.on{color:var(--accent)}
 .qz-opt.on i{border-color:var(--accent);background:var(--accent);box-shadow:inset 0 0 0 4px #fff}
 .qz-opts.multi .qz-opt.on i{box-shadow:none;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/14px no-repeat}
+.qz-alt{margin-top:16px;padding:14px 16px;background:var(--sand);border-radius:14px}
+.qz-alt-t{font-size:14px;color:var(--dark);margin-bottom:8px}
+.qz-alt .row{display:flex;gap:8px;flex-wrap:wrap}
+.qz-alt-msg{font-size:13px;color:var(--accent);margin-top:8px}
+.qz-alt-msg:empty{display:none}
+.qz-alt-msg a{color:var(--accent)}
 .qz-contact{display:grid;gap:12px;padding:0;margin:0;background:none;border:0;box-shadow:none}
 .qz-nav .btn{white-space:nowrap}
 .qz-contact label{display:grid;gap:6px;font-size:13px;color:var(--mid)}
@@ -1701,7 +1707,7 @@ const NEEDS = [
   ["talk", "Виговоритися й отримати підтримку", null], ["understand", "Розібратися в собі та своїх почуттях", null],
   ["tools", "Конкретні інструменти — що робити", /кпт|когнітивн|доказов|інструмент/], ["crisis", "Впоратися зі складною подією чи кризою", /криз|травм|втрат/],
   ["diag", "Зрозуміти свій стан, пройти діагностику", /діагност/], ["try", "Поки не знаю, хочу спробувати", null] ];
-const BUDGETS = [["0-1200", "до 1 200 грн"], ["1200-1500", "1 200–1 500 грн"], ["1500-2000", "1 500–2 000 грн"], ["2000-2500", "2 000–2 500 грн"], ["2500-99999", "понад 2 500 грн"], ["any", "Ціна не важлива"]];
+const BUDGETS = [["0-1200", "до 1 200 грн"], ["1200-1500", "1 200–1 500 грн"], ["1500-2000", "1 500–2 000 грн"], ["any", "Ціна не важлива"]];
 const QUIZ = [
   { id: "mode", q: "Як вам зручніше?", hint: "У будь-якому разі це займе близько хвилини", opts: [["self", "Хочу обрати спеціаліста сам(а) — покажіть, хто підходить"], ["pick", "Підберіть спеціаліста для мене"]] },
   { id: "need", q: "Що вам зараз потрібно?", hint: "Можна обрати кілька", multi: true, opts: NEEDS },
@@ -1811,8 +1817,8 @@ function quizAnswers() {
   }).filter(Boolean);
 }
 function quizSummary() { return "Відповіді з опитування: " + quizAnswers().map(([q, v]) => `${q} — ${v}`).join("; "); }
-async function quizSend(res) {
-  const text = [
+async function quizSend(res, extra) {
+  const text = extra ? [extra, `Імʼя: ${quiz.name || "—"}`, `Телефон: ${quiz.phone}`].join("\n") : [
     "🧭 Опитування «Підбір спеціаліста»",
     `Імʼя: ${quiz.name || "—"}`, `Телефон: ${quiz.phone}`,
     quiz.a.mode === "pick" ? "❗ Просить підібрати спеціаліста" : "Хоче обрати сам(а) — показали варіанти",
@@ -1844,12 +1850,27 @@ async function quizResult() {
       <h4>${esc(r.s.name)}</h4>${r.pct == null ? "" : `<span class="qz-match">${i ? "" : "Найкращий збіг · "}${r.pct}%</span>`}
       <div class="qz-why">${r.why.length ? "Підходить: <b>" + esc(r.why.join(", ")) + "</b>" : esc(r.s.subtitle || "")}${r.warn.length ? `<br><span style="color:var(--busy)">${esc(r.warn.join(" · "))}</span>` : ""}</div>
       <div class="row">${pick ? "" : `<button class="btn btn-main btn-sm" data-book="${r.s.id}">Записатися</button>`}<button class="btn btn-out btn-sm" data-more="${r.s.id}">Детальніше</button></div></div></div>`).join("")}</div>
+    <div class="qz-alt">
+      <div class="qz-alt-t">Не те, що шукали?</div>
+      <div class="row"><button class="btn btn-out btn-sm" data-nav="all">Показати всіх фахівців</button>${pick ? "" : `<button class="btn btn-out btn-sm" data-nav="admin">Звʼязатися з адміністратором</button>`}</div>
+      <div class="qz-alt-msg"></div>
+    </div>
     <div class="qz-nav"><button class="btn btn-out btn-sm" data-nav="restart">Пройти ще раз</button>${pick ? `<button class="btn btn-main btn-sm" onclick="closeModal()">Готово</button>` : ""}</div></div>`;
   $("#modalBox").onclick = (e) => {
     const b = e.target.closest("[data-book]"), mo = e.target.closest("[data-more]"), n = e.target.closest("[data-nav]");
     if (b) { $("#modalBox").onclick = null; bookSpec(b.dataset.book); const f = $("#bookForm"); f.request.value = quizSummary(); if (quiz.name) f.name.value = quiz.name; f.contact.value = quiz.phone; }
     if (mo) { $("#modalBox").onclick = null; openModal(mo.dataset.more); }
     if (n && n.dataset.nav === "restart") openQuiz();
+    if (n && n.dataset.nav === "all") { track("quiz_all", "Показати всіх"); closeModal(); $("#specialists").scrollIntoView(); }
+    if (n && n.dataset.nav === "admin") {
+      n.disabled = true; track("quiz_admin", "Звʼязатися з адміністратором");
+      quizSend(res, "📞 Після опитування просить звʼязатися з адміністратором (запропоновані спеціалісти не підійшли)").then((ok) => {
+        $("#modalBox .qz-alt-msg").innerHTML = ok
+          ? `Дякуємо! Адміністратор звʼяжеться з вами за номером ${esc(quiz.phone)} найближчим часом. Або напишіть нам у <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">Telegram</a>.`
+          : `Не вдалося надіслати. Напишіть нам у <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">Telegram</a> — відповімо швидко.`;
+        n.textContent = ok ? "Запит надіслано ✓" : "Звʼязатися з адміністратором"; n.disabled = ok;
+      });
+    }
   };
 }
 
