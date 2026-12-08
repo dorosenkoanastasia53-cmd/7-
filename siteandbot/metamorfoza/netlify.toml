@@ -32,3 +32,13 @@
   from = "/calendar"
   to = "/podii/"
   status = 301
+
+# коротка адреса опитування «Підібрати фахівця»
+[[redirects]]
+  from = "/test"
+  to = "/pidbir/"
+  status = 301
+[[redirects]]
+  from = "/opytuvannia"
+  to = "/pidbir/"
+  status = 301

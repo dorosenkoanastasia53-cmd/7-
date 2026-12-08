@@ -1992,6 +1992,12 @@ function openFromHash() {
     if (i >= 0) { $("#events").scrollIntoView(); openEvent(i); }
     return;
   }
+  // #pidbir — одразу відкрити опитування «Підібрати фахівця» (посилання /pidbir)
+  if (location.hash === "#pidbir" || location.hash === "#quiz") {
+    $("#quiz").scrollIntoView(); track("quiz_start", "Пряме посилання /pidbir"); openQuiz();
+    history.replaceState(null, "", location.pathname + location.search);
+    return;
+  }
   const tab = { "#booking-event": "evForm", "#booking": "bookForm" }[location.hash];
   if (!tab) return;
   showTab(tab);
