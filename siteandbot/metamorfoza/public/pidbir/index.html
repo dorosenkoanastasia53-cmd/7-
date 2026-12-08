@@ -3,15 +3,127 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Підбір фахівця — Метаморфоза</title>
-<meta name="description" content="Пройдіть швидке опитування — і ми підберемо психолога, який підходить саме вам. Психологічний центр «Метаморфоза», Київ.">
-<meta property="og:title" content="Підбір фахівця — Метаморфоза">
-<meta property="og:description" content="Опитування на 1 хвилину: що турбує, формат, бюджет, зручний час — і ми покажемо, хто з психологів вам підійде.">
-<meta name="robots" content="noindex">
-<meta http-equiv="refresh" content="0; url=../#pidbir">
-<link rel="canonical" href="../#pidbir">
-<script>try{navigator.sendBeacon("/.netlify/functions/api?a=track",new Blob([JSON.stringify({e:"qr_pidbir",label:"Посилання /pidbir"})],{type:"application/json"}))}catch(e){}location.replace("../"+location.search+"#pidbir");</script>
-<style>body{font-family:system-ui,sans-serif;background:#133512;color:#F3EEDF;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}a{color:#E8C766}</style>
+<title>Підбір психолога — Метаморфоза</title>
+<link rel="icon" type="image/png" href="/img/favicon.png">
+<meta name="theme-color" content="#133512">
+<meta name="description" content="Опитування на 1 хвилину: розкажіть, що вас турбує, який формат і бюджет зручні, — і ми підберемо психолога в центрі «Метаморфоза», Київ.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="uk_UA">
+<meta property="og:title" content="Підбір психолога — Метаморфоза">
+<meta property="og:description" content="Опитування на 1 хвилину — і ми покажемо, хто з психологів вам підійде. Київ, м. Кловська · онлайн і офлайн.">
+<meta property="og:image" content="/img/og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#FBF8F5;--sand:#EFE8E2;--clay:#D9C5BA;--accent:#133512;--accent-h:#0B240A;--accent-soft:#E3EBE0;
+  --gold:#C9A034;--gold-l:#E8C766;--sage:#7E9A86;--dark:#2C2018;--mid:#6B5A50;--light:#9A8880;--white:#fff;
+  --ok:#5E8C6A;--warn:#C08A3E;--busy:#A86464;
+  --serif:'Cormorant Garamond',Georgia,serif;--sans:'Jost',system-ui,sans-serif;
+  --r:14px;--shadow:0 6px 28px rgba(44,32,24,.08)
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--sans);color:var(--dark);background:var(--accent-soft);font-weight:300;line-height:1.6;min-height:100vh}
+img{max-width:100%;display:block}
+a{color:inherit}
+button{font-family:var(--sans);cursor:pointer}
+input{font-family:var(--sans);font-size:15px;padding:12px 14px;border:1.5px solid var(--clay);border-radius:10px;background:#fff;color:var(--dark);font-weight:300;width:100%}
+input:focus{outline:none;border-color:var(--accent)}
+.btn{display:inline-block;border:none;padding:14px 30px;border-radius:100px;font-size:12px;letter-spacing:2px;text-transform:uppercase;text-decoration:none;transition:all .2s;font-weight:400}
+.btn-main{background:var(--accent);color:#fff}.btn-main:hover{background:var(--accent-h)}
+.btn-out{background:transparent;border:1.5px solid var(--dark);color:var(--dark)}.btn-out:hover{background:var(--dark);color:#fff}
+.btn-sm{padding:10px 20px;font-size:11px}
+.sp-initials{display:flex;align-items:center;justify-content:center;font-family:var(--serif);color:#fff;font-weight:300}
+.top{display:flex;align-items:center;justify-content:center;gap:12px;padding:22px 16px 6px;text-decoration:none}
+.top img{width:44px;height:44px;object-fit:contain}
+.top b{font-family:var(--serif);font-weight:400;font-size:26px;color:var(--accent);line-height:1}
+.top small{display:block;font-size:10px;letter-spacing:2.5px;text-transform:uppercase;color:var(--gold);margin-top:3px}
+.intro{text-align:center;color:var(--mid);font-size:14px;padding:0 16px 14px}
+/* картка опитування — зверху сторінки, щоб кнопки не опинялись у нижньому правому куті (там значок Netlify) */
+.card{max-width:640px;margin:0 auto 120px;background:#fff;border-radius:22px;box-shadow:var(--shadow)}
+.foot{text-align:center;font-size:12px;color:var(--light);padding:0 16px 40px}
+.foot a{color:var(--accent)}
+.qz-booked{font-size:13px;color:var(--accent);margin-top:6px}
+@media(max-width:700px){.card{margin:0 12px 100px;border-radius:18px}.top{padding-top:16px}}
+</style>
+<link rel="stylesheet" href="/assets/quiz.css?v=2">
 </head>
-<body><p>Відкриваємо опитування… <a href="../#pidbir">Натисніть тут</a>, якщо сторінка не відкрилась.</p></body>
+<body>
+<a class="top" href="/"><img src="/img/logo.webp" alt=""><span><b>Метаморфоза</b><small>психологічний центр</small></span></a>
+<p class="intro">Підбір психолога · близько хвилини · ні до чого не зобовʼязує</p>
+<main class="card" id="quizRoot"></main>
+<p class="foot">Київ, вул. Первомайського, 5А (м. Кловська) · онлайн і офлайн<br><a href="/">Перейти на сайт</a> · <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">Telegram</a></p>
+
+<script src="/assets/specialists.js?v=2"></script>
+<script>
+const SEND_URL = "/.netlify/functions/send";
+const TRACK_URL = "/.netlify/functions/api?a=track";
+const SCHEDULE_URL = "/.netlify/functions/api?a=public";
+const SCHEDULE_DAYS = 21;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const money = (n) => n == null ? "за запитом" : n === 0 ? "Безкоштовно" : n.toLocaleString("uk-UA") + " грн";
+const byId = (id) => SPECIALISTS.find((s) => s.id === id);
+const isDiag = (p) => p.service.startsWith("Діагностична");
+const known = (sp) => sp.prices.filter((p) => !isDiag(p)).map((p) => p.price).filter((n) => n != null);
+const spText = (s) => [...s.topics, ...(s.requests || []), ...s.clients, s.bio || "", s.subtitle || ""].join(" ").toLowerCase();
+const norm = (t) => String(t || "").trim().toLowerCase().replace(/\s+/g, " ");
+const initials = (n) => n.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+const photoHTML = (sp) => sp.photo
+  ? `<img src="/${esc(sp.photo)}" alt="${esc(sp.name)}" loading="lazy"${sp.photoPos ? ` style="object-position:${esc(sp.photoPos)}"` : ""}>`
+  : `<div class="sp-initials" style="background:#4F7A4B">${initials(sp.name)}</div>`;
+let SCHEDULE = null;
+const slotsOf = (sp) => {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const until = new Date(today); until.setDate(today.getDate() + SCHEDULE_DAYS);
+  return (SCHEDULE || []).filter((x) => (x.id ? x.id === sp.id : norm(x.name) === norm(sp.name)) && x.date >= today && x.date < until);
+};
+function track(e, label = "", extra = {}) {
+  if (location.protocol === "file:") return;
+  try {
+    const body = JSON.stringify({ e, label, ...extra });
+    if (navigator.sendBeacon) navigator.sendBeacon(TRACK_URL, new Blob([body], { type: "application/json" }));
+    else fetch(TRACK_URL, { method: "POST", body, keepalive: true });
+  } catch {}
+}
+// поведінка опитування на окремій сторінці
+window.QUIZ_HOOKS = {
+  inline: true,
+  root: () => $("#quizRoot"),
+  open: () => window.scrollTo(0, 0),
+  close: () => { location.href = "/"; },
+  all: () => { location.href = "/#specialists"; },
+  more: (id) => { location.href = "/#sp-" + id; },
+  // «Записатися»: телефон уже є — одразу надсилаємо заявку адміністратору
+  book: (id, btn) => {
+    const s = byId(id); if (!s || btn.disabled) return;
+    btn.disabled = true; btn.textContent = "Надсилаємо…";
+    track("booking_click", s.name);
+    quizSend([], `✍️ Після опитування хоче записатися до: ${s.name}`).then((ok) => {
+      btn.textContent = ok ? "Заявку надіслано ✓" : "Записатися"; btn.disabled = ok;
+      const box = btn.closest(".qz-card > div");
+      box.querySelector(".qz-booked")?.remove();
+      box.insertAdjacentHTML("beforeend", ok
+        ? `<div class="qz-booked">Адміністратор звʼяжеться з вами за номером ${esc(quiz.phone)} і підбере зручний час.</div>`
+        : `<div class="qz-booked" style="color:var(--busy)">Не вдалося надіслати. Напишіть нам у <a href="https://t.me/dorosenkoanastasia50">Telegram</a>.</div>`);
+    });
+  },
+};
+</script>
+<script src="/assets/quiz.js?v=2"></script>
+<script>
+(async () => {
+  const qs = new URLSearchParams(location.search), ref = document.referrer;
+  const src = qs.get("src") === "qr" ? "QR-код" : /instagram/i.test(ref) ? "Instagram" : /t\.me|telegram/i.test(ref) ? "Telegram"
+    : /facebook|fb\./i.test(ref) ? "Facebook" : /google\./i.test(ref) ? "Google" : !ref || ref.startsWith(location.origin) ? "Пряме" : "Інше";
+  track("qr_pidbir", "Сторінка опитування /pidbir · " + src);
+  track("quiz_start", "Сторінка /pidbir");
+  openQuiz();
+  try {
+    const j = await (await fetch(SCHEDULE_URL)).json();
+    SCHEDULE = (j.slots || []).map((x) => { const [y, m, d] = x.date.split("-").map(Number); return { id: x.specialistId, name: x.name, date: new Date(y, m - 1, d), time: x.time, free: true }; });
+  } catch { SCHEDULE = []; }
+})();
+</script>
+</body>
 </html>
