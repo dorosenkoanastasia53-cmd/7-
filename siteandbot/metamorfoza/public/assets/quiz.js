@@ -11,13 +11,13 @@ const NEEDS = [
   ["talk", "Виговоритися й отримати підтримку", null], ["understand", "Розібратися в собі та своїх почуттях", null],
   ["tools", "Конкретні інструменти — що робити", /кпт|когнітивн|доказов|інструмент/], ["crisis", "Впоратися зі складною подією чи кризою", /криз|травм|втрат/],
   ["diag", "Зрозуміти свій стан, пройти діагностику", /діагност/], ["try", "Поки не знаю, хочу спробувати", null] ];
-const BUDGETS = [["0-1200", "до 1 200 грн"], ["1200-1500", "1 200–1 500 грн"], ["1500-2000", "1 500–2 000 грн"], ["any", "Ціна не важлива"]];
+const BUDGETS = [["0-1000", "до 1 000 грн"], ["1000-1300", "1 000–1 300 грн"], ["1300-1500", "1 300–1 500 грн"], ["1500-2000", "1 500–2 000 грн"], ["any", "Ціна не важлива"]];
 const QUIZ = [
   { id: "mode", q: "Як вам зручніше?", hint: "У будь-якому разі це займе близько хвилини", opts: [["self", "Хочу обрати спеціаліста сам(а) — покажіть, хто підходить"], ["pick", "Підберіть спеціаліста для мене"]] },
   { id: "need", q: "Що вам зараз потрібно?", hint: "Можна обрати кілька", multi: true, opts: NEEDS },
   { id: "concern", q: "Що вас зараз турбує?", hint: "Можна обрати кілька", multi: true, opts: CONCERNS },
   { id: "who", q: "Для кого шукаєте спеціаліста?", opts: [["me", "Для себе"], ["pair", "Для пари"], ["teen", "Для підлітка (14–17 років)"], ["family", "Для сімʼї"]] },
-  { id: "age", q: "Скільки вам років?", hint: "Деякі спеціалісти працюють лише з дорослими", skip: (a) => a.who !== "me", opts: [["16", "16–17"], ["18", "18–30"], ["31", "31–45"], ["46", "46+"]] },
+  { id: "age", q: "Скільки вам років?", hint: "Деякі спеціалісти працюють лише з дорослими", skip: (a) => a.who !== "me", opts: [["14", "14–18"], ["18", "18–25"], ["26", "26–34"], ["35", "35–45"], ["46", "45+"]] },
   { id: "format", q: "Як вам зручніше зустрічатися?", opts: [["offline", "Офлайн у центрі (м. Кловська)"], ["online", "Онлайн"], ["hybrid", "Гібрид — то офлайн, то онлайн"], ["any", "Не важливо"]] },
   { id: "budget", q: "Скільки вам комфортно платити за одну сесію?", hint: "Сесія триває 50 хвилин. Ми покажемо спеціалістів, які вкладаються у ваш бюджет.", opts: BUDGETS },
   { id: "time", q: "Коли вам зручно?", hint: "Можна обрати кілька", multi: true, opts: [["morning", "Будні, зранку"], ["day", "Будні, вдень"], ["evening", "Будні, ввечері"], ["weekend", "Вихідні"], ["anytime", "Будь-коли"]] },
@@ -86,8 +86,8 @@ function renderQuiz() {
         <label>Номер телефону *<input name="phone" type="tel" inputmode="tel" value="${esc(quiz.phone)}" placeholder="+380" autocomplete="tel"></label>
         <label class="check"><input type="checkbox" name="agree" checked> Погоджуюсь на обробку персональних даних. Інформація конфіденційна.</label>
         <div class="qz-err"></div>
-        <div class="qz-nav"><button type="button" class="btn btn-out btn-sm" data-nav="back">← Назад</button><button class="btn btn-main btn-sm" type="submit">Показати результат</button></div>
-        <button type="button" class="qz-nophone" data-nophone="1">Не готовий(а) ділитися контактом — просто покажіть результат</button></form>`
+        <div class="qz-nav"><button type="button" class="btn btn-out btn-sm" data-nav="back">← Назад</button><button class="btn btn-main btn-sm" type="submit">Показати результат</button><button type="button" class="btn btn-out btn-sm" data-nophone="1">Пропустити</button></div>
+        <div class="qz-skip-note">Не готові ділитися контактом? Натисніть «Пропустити» — ми просто покажемо фахівців.</div></form>`
     : `<div class="qz-opts ${st.multi ? "multi" : ""}">${st.opts.map(([k, t]) => `<button class="qz-opt ${on(k) ? "on" : ""}" data-k="${k}"><span>${t}</span><i></i></button>`).join("")}</div>
       <div class="qz-nav">${quiz.step ? `<button class="btn btn-out btn-sm" data-nav="back">← Назад</button>` : "<span></span>"}
       ${st.multi ? `<button class="btn btn-main btn-sm" data-nav="next" ${val && val.length ? "" : "disabled style='opacity:.5'"}>Далі →</button>` : ""}</div>`;
@@ -108,7 +108,7 @@ function renderQuiz() {
   };
   qRoot().onclick = (e) => {
     if (e.target.closest("[data-nophone]")) {
-      track("quiz_nophone", "Не готові ділитися контактом — показали результат");
+      track("quiz_nophone", "Натиснули «Пропустити» (без контакту)");
       quiz.noContact = true; quiz.phone = ""; quiz.step++; return renderQuiz();
     }
     const o = e.target.closest(".qz-opt"), n = e.target.closest("[data-nav]");
@@ -138,7 +138,7 @@ function scoreSpecialist(s, a) {
   const cl = s.clients.join(" ").toLowerCase();
   if (a.who === "pair" && !/пар/.test(cl)) return null;
   if (a.who === "family" && !/сімʼ|сім'|сімей|батьк/.test(cl + " " + text)) return null;
-  if ((a.who === "teen" || a.age === "16") && !/підліт|16\+/.test(cl)) return null;
+  if ((a.who === "teen" || a.age === "14") && !/підліт|16\+/.test(cl)) return null;
   if (a.who === "pair" || a.who === "family" || a.who === "teen") score += 2, max += 2, why.push(a.who === "pair" ? "працює з парами" : a.who === "family" ? "працює з сімʼями" : "працює з підлітками");
   // формат
   const f = s.formats.join(" ").toLowerCase(), off = /офлайн/.test(f), onl = /онлайн/.test(f);
@@ -146,10 +146,14 @@ function scoreSpecialist(s, a) {
   if (a.format === "online" && !onl) return null;
   if (a.format === "hybrid") { max += 2; if (off && onl) { score += 2; why.push("офлайн і онлайн"); } else warn.push(off ? "лише офлайн" : "лише онлайн"); }
   // бюджет (проміжок)
-  const price = Math.min(...known(s));
+  // ціна сесії: індивідуальна консультація (перший пункт прайсу), для пари — парна сесія; МАК і діагностику не враховуємо
+  const list = s.prices.filter((p) => !isDiag(p) && p.price != null);
+  const pairP = list.find((p) => /парн/i.test(p.service));
+  const price = (a.who === "pair" && pairP ? pairP : list[0] || { price: Math.min(...known(s)) }).price;
   if (a.budget && a.budget !== "any") {
-    const [lo, hi] = a.budget.split("-").map(Number); max += 2;
-    if (price <= hi) { score += price >= lo ? 2 : 1.5; why.push(`${money(price)} за сесію`); } else warn.push(`вище бюджету — ${money(price)}`);
+    const [lo, hi] = a.budget.split("-").map(Number);
+    if (price >= lo && price <= hi) why.push(`${money(price)} за сесію`);
+    else warn.push(`${price > hi ? "трохи вище" : "нижче"} за ваш бюджет — ${money(price)}`);
   }
   // підхід
   const m = { cbt: /кпт|когнітивн|доказов/, gestalt: /гештальт/, art: /арт|мак|творч|позитивн/ }[a.method];
@@ -162,7 +166,19 @@ function scoreSpecialist(s, a) {
   }
   if (s.status !== "full") score += 0.5;
   max += 0.5;
-  return { s, pct: max > 1 ? Math.round((score / max) * 100) : null, why, warn };
+  return { s, price, pct: max > 1 ? Math.round((score / max) * 100) : null, why, warn };
+}
+// вибір фахівців з урахуванням бюджету: спершу ті, чия ціна в обраному діапазоні;
+// якщо таких менше трьох — доповнюємо найближчими за ціною (а не найдорожчими чи найдешевшими)
+function quizPick(a) {
+  const all = SPECIALISTS.map((s) => scoreSpecialist(s, a)).filter(Boolean);
+  const byPct = (x, y) => (y.pct || 0) - (x.pct || 0);
+  if (!a.budget || a.budget === "any") return all.sort(byPct).slice(0, 3);
+  const [lo, hi] = a.budget.split("-").map(Number);
+  const dist = (r) => (r.price < lo ? lo - r.price : r.price > hi ? r.price - hi : 0);
+  const inRange = all.filter((r) => !dist(r)).sort(byPct);
+  const near = all.filter((r) => dist(r)).sort((x, y) => dist(x) - dist(y) || byPct(x, y));
+  return inRange.concat(near).slice(0, 3);
 }
 function quizAnswers() {
   return quizSteps().filter((st) => !st.contact && st.id !== "mode").map((st) => {
@@ -174,7 +190,7 @@ function quizSummary() { return "Відповіді з опитування: " +
 async function quizSend(res, extra) {
   const text = extra ? [extra, `Імʼя: ${quiz.name || "—"}`, `Телефон: ${quiz.phone}`].join("\n") : [
     "🧭 Опитування «Підбір спеціаліста»",
-    `Імʼя: ${quiz.name || "—"}`, `Телефон: ${quiz.phone}`,
+    `Імʼя: ${quiz.name || "—"}`, quiz.noContact ? "⏭ Натиснули «Пропустити» — контакт не залишили" : `Телефон: ${quiz.phone}`,
     quiz.a.mode === "pick" ? "❗ Просить підібрати спеціаліста" : "Хоче обрати сам(а) — показали варіанти",
     "", ...quizAnswers().map(([q, v]) => `• ${q}: ${v}`), "",
     "Сайт порадив: " + (res.length ? res.map((r, i) => `${i + 1}) ${r.s.name}${r.pct == null ? "" : " — " + r.pct + "%"}`).join("; ") : "збігів немає"),
@@ -197,15 +213,15 @@ function quizCopy() {
 }
 async function quizResult() {
   const a = quiz.a;
-  const res = SPECIALISTS.map((s) => scoreSpecialist(s, a)).filter(Boolean).sort((x, y) => (y.pct || 0) - (x.pct || 0)).slice(0, 3);
+  const res = quizPick(a);
   track("quiz_done", res[0] ? res[0].s.name : "без збігів");
   qRoot().innerHTML = `${qClose()}<div class="qz"><div class="qz-progress"><i style="width:100%"></i></div><h3>Підбираємо…</h3></div>`;
   const nc = quiz.noContact;
-  const sent = nc ? false : await quizSend(res);
+  const sent = await quizSend(res);
   const pick = a.mode === "pick" && !nc;
   const tg = `<a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">Telegram</a>`;
   const head = nc
-    ? `<h3>Вам можуть підійти</h3><div class="hint">Ваші відповіді нікуди не передавались. Записатися можна самостійно, а якщо захочете порадитися — напишіть нам у ${tg}, коли будете готові.</div>`
+    ? `<h3>Вам можуть підійти</h3><div class="hint">Записатися можна самостійно — кнопкою під фахівцем. Якщо захочете порадитися, напишіть нам у ${tg}, коли будете готові.</div>`
     : pick
     ? `<h3>Дякуємо${quiz.name ? ", " + esc(quiz.name) : ""}!</h3><div class="hint">${sent ? "Ваші відповіді отримав адміністратор — він зателефонує або напише вам протягом дня й запропонує спеціаліста." : quizFallback()} Ось хто, найімовірніше, вам підійде:</div>`
     : `<h3>Вам можуть підійти</h3><div class="hint">${sent ? "Результат також отримав адміністратор — якщо захочете, він допоможе з вибором і часом. " : quizFallback() + " "}Перша зустріч — знайомство зі знижкою, вона ні до чого не зобовʼязує.</div>`;
@@ -214,7 +230,7 @@ async function quizResult() {
     <div class="qz-step">Результат</div>${head}
     ${res.length ? "" : `<div class="hint">Точного збігу немає — адміністратор підбере спеціаліста вручну.</div>`}
     <div class="qz-res">${res.map((r, i) => `<div class="qz-card ${i ? "" : "best"}">${photoHTML(r.s)}<div>
-      <h4>${esc(r.s.name)}</h4>${r.pct == null ? "" : `<span class="qz-match">${i ? "" : "Найкращий збіг · "}${r.pct}%</span>`}
+      <h4>${esc(r.s.name)}</h4>${r.pct == null || r.pct < 50 ? "" : `<span class="qz-match">${i ? "" : "Найкращий збіг · "}${r.pct}%</span>`}
       <div class="qz-why">${r.why.length ? "Підходить: <b>" + esc(r.why.join(", ")) + "</b>" : esc(r.s.subtitle || "")}${r.warn.length ? `<br><span style="color:var(--busy)">${esc(r.warn.join(" · "))}</span>` : ""}</div>
       <div class="row">${pick ? "" : `<button class="btn btn-main btn-sm" data-book="${r.s.id}">Записатися</button>`}<button class="btn btn-out btn-sm" data-more="${r.s.id}">Детальніше</button></div></div></div>`).join("")}</div>
     <div class="qz-alt">
