@@ -45,7 +45,7 @@ function quizAbandon(how) {
 }
 window.addEventListener("pagehide", () => quizAbandon("пішли зі сторінки"));
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") quizAbandon("згорнули сторінку"); });
-const EXIT_REASONS = ["Просто дивлюся, поки не готовий(а)", "Не хочу залишати номер телефону", "Забагато запитань", "Не знайшов(ла) свого варіанту відповіді", "Дорого", "Пройду пізніше"];
+const EXIT_REASONS = ["Просто дивлюся, поки не готовий(а)", "Не готовий(а) ділитися контактом", "Забагато запитань", "Не знайшов(ла) свого варіанту відповіді", "Дорого", "Пройду пізніше"];
 // замість миттєвого закриття — одне необовʼязкове питання «що завадило?»
 function quizClose() {
   const r = quiz.run;
@@ -69,7 +69,7 @@ const qh = () => window.QUIZ_HOOKS || {};
 const qRoot = () => (qh().root ? qh().root() : $("#modalBox"));
 const qClose = () => (qh().inline ? "" : `<button class="modal-close" onclick="quizClose()" aria-label="Закрити">×</button>`);
 function openQuiz() {
-  quiz.step = 0; quiz.a = {};
+  quiz.step = 0; quiz.a = {}; quiz.noContact = false;
   quiz.run = { reached: new Set(), answered: new Set(), last: null, done: false, exited: false, contactErr: false };
   if (qh().open) qh().open();
   else { $("#modalBox").className = "modal-box quiz-modal"; $("#modal").classList.add("open"); document.body.style.overflow = "hidden"; }
@@ -86,8 +86,8 @@ function renderQuiz() {
         <label>Номер телефону *<input name="phone" type="tel" inputmode="tel" value="${esc(quiz.phone)}" placeholder="+380" autocomplete="tel"></label>
         <label class="check"><input type="checkbox" name="agree" checked> Погоджуюсь на обробку персональних даних. Інформація конфіденційна.</label>
         <div class="qz-err"></div>
-        <button type="button" class="qz-nophone" data-nophone="1">Не хочу залишати номер</button>
-        <div class="qz-nav"><button type="button" class="btn btn-out btn-sm" data-nav="back">← Назад</button><button class="btn btn-main btn-sm" type="submit">Показати результат</button></div></form>`
+        <div class="qz-nav"><button type="button" class="btn btn-out btn-sm" data-nav="back">← Назад</button><button class="btn btn-main btn-sm" type="submit">Показати результат</button></div>
+        <button type="button" class="qz-nophone" data-nophone="1">Не готовий(а) ділитися контактом — просто покажіть результат</button></form>`
     : `<div class="qz-opts ${st.multi ? "multi" : ""}">${st.opts.map(([k, t]) => `<button class="qz-opt ${on(k) ? "on" : ""}" data-k="${k}"><span>${t}</span><i></i></button>`).join("")}</div>
       <div class="qz-nav">${quiz.step ? `<button class="btn btn-out btn-sm" data-nav="back">← Назад</button>` : "<span></span>"}
       ${st.multi ? `<button class="btn btn-main btn-sm" data-nav="next" ${val && val.length ? "" : "disabled style='opacity:.5'"}>Далі →</button>` : ""}</div>`;
@@ -103,13 +103,13 @@ function renderQuiz() {
     const r = quiz.run, bad = (t, why) => { if (r && !r.contactErr) { r.contactErr = true; track("quiz_contact_err", why); } err(t); };
     if (quiz.phone.replace(/\D/g, "").length < 9) return bad("Будь ласка, вкажіть номер телефону.", quiz.phone ? "Неповний номер" : "Без номера");
     if (!form.agree.checked) return bad("Потрібна згода на обробку даних.", "Без згоди на обробку даних");
-    track("quiz_contact", quiz.name ? "З імʼям" : "Без імені");
+    track("quiz_contact", quiz.name ? "З імʼям" : "Без імені"); quiz.noContact = false;
     quiz.step++; renderQuiz();
   };
   qRoot().onclick = (e) => {
     if (e.target.closest("[data-nophone]")) {
-      track("quiz_exit_reason", "Не хочу залишати номер телефону", { step: qLabel(st) });
-      return quizNoPhone();
+      track("quiz_nophone", "Не готові ділитися контактом — показали результат");
+      quiz.noContact = true; quiz.phone = ""; quiz.step++; return renderQuiz();
     }
     const o = e.target.closest(".qz-opt"), n = e.target.closest("[data-nav]");
     if (o) {
@@ -187,22 +187,6 @@ async function quizSend(res, extra) {
     return r.ok && j.ok !== false;
   } catch { return false; }
 }
-// людина не хоче залишати номер: пропонуємо подивитися всіх фахівців або написати самостійно
-function quizNoPhone() {
-  qRoot().innerHTML = `${qClose()}<div class="qz"><div class="qz-step">Без номера</div><h3>Без проблем</h3>
-    <div class="hint">Номер потрібен лише для того, щоб адміністратор допоміг із вибором і часом. Можна інакше:</div>
-    <div class="qz-alt" style="margin-top:6px"><div class="row">
-      <button class="btn btn-main btn-sm" data-go="all">Переглянути всіх фахівців</button>
-      <a class="btn btn-out btn-sm" href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener" data-go="tg">Написати в Telegram</a></div></div>
-    <div class="qz-nav"><button class="btn btn-out btn-sm" data-go="back">← Повернутися</button></div></div>`;
-  qRoot().onclick = (e) => {
-    const g = e.target.closest("[data-go]"); if (!g) return;
-    if (g.dataset.go === "back") return renderQuiz();
-    track("quiz_nophone", g.dataset.go === "all" ? "Переглянути всіх фахівців" : "Написати в Telegram");
-    quizAbandon("без номера");
-    if (g.dataset.go === "all") { if (qh().all) qh().all(); else { closeModal(); $("#specialists").scrollIntoView(); } }
-  };
-}
 // якщо автоматично надіслати не вдалося: копіюємо відповіді й відкриваємо Telegram адміністратора
 function quizFallback() {
   return `Відповіді не вдалося надіслати автоматично. <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener" onclick="quizCopy()"><b>Надішліть їх нам у Telegram</b></a> — ми скопіюємо текст, вам лишиться лише вставити.`;
@@ -216,9 +200,13 @@ async function quizResult() {
   const res = SPECIALISTS.map((s) => scoreSpecialist(s, a)).filter(Boolean).sort((x, y) => (y.pct || 0) - (x.pct || 0)).slice(0, 3);
   track("quiz_done", res[0] ? res[0].s.name : "без збігів");
   qRoot().innerHTML = `${qClose()}<div class="qz"><div class="qz-progress"><i style="width:100%"></i></div><h3>Підбираємо…</h3></div>`;
-  const sent = await quizSend(res);
-  const pick = a.mode === "pick";
-  const head = pick
+  const nc = quiz.noContact;
+  const sent = nc ? false : await quizSend(res);
+  const pick = a.mode === "pick" && !nc;
+  const tg = `<a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">Telegram</a>`;
+  const head = nc
+    ? `<h3>Вам можуть підійти</h3><div class="hint">Ваші відповіді нікуди не передавались. Записатися можна самостійно, а якщо захочете порадитися — напишіть нам у ${tg}, коли будете готові.</div>`
+    : pick
     ? `<h3>Дякуємо${quiz.name ? ", " + esc(quiz.name) : ""}!</h3><div class="hint">${sent ? "Ваші відповіді отримав адміністратор — він зателефонує або напише вам протягом дня й запропонує спеціаліста." : quizFallback()} Ось хто, найімовірніше, вам підійде:</div>`
     : `<h3>Вам можуть підійти</h3><div class="hint">${sent ? "Результат також отримав адміністратор — якщо захочете, він допоможе з вибором і часом. " : quizFallback() + " "}Перша зустріч — знайомство зі знижкою, вона ні до чого не зобовʼязує.</div>`;
   qRoot().innerHTML = `${qClose()}<div class="qz">
@@ -231,7 +219,7 @@ async function quizResult() {
       <div class="row">${pick ? "" : `<button class="btn btn-main btn-sm" data-book="${r.s.id}">Записатися</button>`}<button class="btn btn-out btn-sm" data-more="${r.s.id}">Детальніше</button></div></div></div>`).join("")}</div>
     <div class="qz-alt">
       <div class="qz-alt-t">Не те, що шукали?</div>
-      <div class="row"><button class="btn btn-out btn-sm" data-nav="all">Показати всіх фахівців</button>${pick ? "" : `<button class="btn btn-out btn-sm" data-nav="admin">Звʼязатися з адміністратором</button>`}</div>
+      <div class="row"><button class="btn btn-out btn-sm" data-nav="all">Показати всіх фахівців</button>${pick ? "" : nc ? `<a class="btn btn-out btn-sm" href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">Написати в Telegram</a>` : `<button class="btn btn-out btn-sm" data-nav="admin">Звʼязатися з адміністратором</button>`}</div>
       <div class="qz-alt-msg"></div>
     </div>
     <div class="qz-nav"><button class="btn btn-out btn-sm" data-nav="restart">Пройти ще раз</button>${pick ? `<button class="btn btn-main btn-sm" data-nav="done">Готово</button>` : ""}</div></div>`;
