@@ -46,7 +46,7 @@ input:focus{outline:none;border-color:var(--accent)}
 .qz-booked{font-size:13px;color:var(--accent);margin-top:6px}
 @media(max-width:700px){.card{margin:0 12px 100px;border-radius:18px}.top{padding-top:16px}}
 </style>
-<link rel="stylesheet" href="/assets/quiz.css?v=2">
+<link rel="stylesheet" href="/assets/quiz.css?v=3">
 </head>
 <body>
 <a class="top" href="/"><img src="/img/logo.webp" alt=""><span><b>Метаморфоза</b><small>психологічний центр</small></span></a>
@@ -54,7 +54,7 @@ input:focus{outline:none;border-color:var(--accent)}
 <main class="card" id="quizRoot"></main>
 <p class="foot">Київ, вул. Первомайського, 5А (м. Кловська) · онлайн і офлайн<br><a href="/">Перейти на сайт</a> · <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">Telegram</a></p>
 
-<script src="/assets/specialists.js?v=2"></script>
+<script src="/assets/specialists.js?v=3"></script>
 <script>
 const SEND_URL = "/.netlify/functions/send";
 const TRACK_URL = "/.netlify/functions/api?a=track";
@@ -110,12 +110,15 @@ window.QUIZ_HOOKS = {
   },
 };
 </script>
-<script src="/assets/quiz.js?v=2"></script>
+<script src="/assets/quiz.js?v=3"></script>
 <script>
 (async () => {
   const qs = new URLSearchParams(location.search), ref = document.referrer;
   const src = qs.get("src") === "qr" ? "QR-код" : /instagram/i.test(ref) ? "Instagram" : /t\.me|telegram/i.test(ref) ? "Telegram"
     : /facebook|fb\./i.test(ref) ? "Facebook" : /google\./i.test(ref) ? "Google" : !ref || ref.startsWith(location.origin) ? "Пряме" : "Інше";
+  let newVisitor = true; const TODAY_KEY = new Date().toISOString().slice(0, 10);
+  try { newVisitor = localStorage.getItem("mf_seen") !== TODAY_KEY; localStorage.setItem("mf_seen", TODAY_KEY); } catch {}
+  track("page_view", "", { src, newVisitor });
   track("qr_pidbir", "Сторінка опитування /pidbir · " + src);
   track("quiz_start", "Сторінка /pidbir");
   openQuiz();

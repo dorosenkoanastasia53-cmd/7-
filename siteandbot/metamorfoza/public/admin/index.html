@@ -560,8 +560,56 @@ const EVENT_NAMES = {
   booking_click: "«Записатися» (меню / картка фахівця)", choose_specialist: "«Обрати фахівця» на головному екрані", first_session_click: "Перша зустріч −20%",
   specialist_open: "Відкрили картку фахівця", slot_pick: "Обрали вільну годину", event_open: "«Детальніше про зустріч»", event_register: "«Зареєструватися» на подію",
   form_submit_psy: "✅ Заявка до психолога", form_submit_event: "✅ Реєстрація на подію", pay_click: "«Оплатити онлайн»",
-  telegram_click: "Telegram", instagram_click: "Instagram", map_click: "Адреса на карті", rent_click: "«Деталі оренди»", promo_click: "Чорна пʼятниця (банер і кнопки акції)", qr_zapys: "QR / посилання /zapys", qr_podii: "Календар подій /podii", ev_scroll: "Прокрутка", ev_ad: "Реклама (utm)", qr_rivnovaha: "Відкрили сторінку «Точка рівноваги»", event_book_click: "«Забронювати місце» на сторінках груп", event_book: "✅ Бронювання на групи (зі сторінок груп)", page_kino: "Відкрили сторінку «Кіно про мене»", page_piznannia: "Відкрили сторінку «Пізнання себе»", page_rivnovaha: "Відкрили сторінку «Точка рівноваги»", page_karta_bazhan: "Відкрили сторінку «Карта бажань»", page_pidsumky: "Відкрили сторінку «Підсумки року»", quiz_start: "Почали опитування «Підібрати фахівця»", quiz_done: "✅ Пройшли опитування (кого порадило першим)", quiz_all: "Опитування → «Показати всіх фахівців»", quiz_admin: "Опитування → «Звʼязатися з адміністратором»", qr_pidbir: "QR / посилання /pidbir (опитування)", quiz_tg_fallback: "⚠️ Опитування не надіслалось у бот → Telegram вручну",
+  telegram_click: "Telegram", instagram_click: "Instagram", map_click: "Адреса на карті", rent_click: "«Деталі оренди»", promo_click: "Чорна пʼятниця (банер і кнопки акції)", qr_zapys: "QR / посилання /zapys", qr_podii: "Календар подій /podii", ev_scroll: "Прокрутка", ev_ad: "Реклама (utm)", qr_rivnovaha: "Відкрили сторінку «Точка рівноваги»", event_book_click: "«Забронювати місце» на сторінках груп", event_book: "✅ Бронювання на групи (зі сторінок груп)", page_kino: "Відкрили сторінку «Кіно про мене»", page_piznannia: "Відкрили сторінку «Пізнання себе»", page_rivnovaha: "Відкрили сторінку «Точка рівноваги»", page_karta_bazhan: "Відкрили сторінку «Карта бажань»", page_pidsumky: "Відкрили сторінку «Підсумки року»", quiz_start: "Почали опитування «Підібрати фахівця»", quiz_done: "✅ Пройшли опитування (кого порадило першим)", quiz_all: "Опитування → «Показати всіх фахівців»", quiz_admin: "Опитування → «Звʼязатися з адміністратором»", qr_pidbir: "QR / посилання /pidbir (опитування)", quiz_tg_fallback: "⚠️ Опитування не надіслалось у бот → Telegram вручну", quiz_book: "Опитування → «Записатися» з результату", quiz_contact: "Опитування: залишили номер", quiz_nophone: "Опитування: не захотіли залишати номер", form_send_fail: "⚠️ Заявка НЕ надіслалась (помилка відправки в бот)",
 };
+// ---- воронка сайту: від відвідування до заявки
+function siteFunnel(d, visitors, count) {
+  const fails = count("form_send_fail");
+  const steps = [["Відвідувачі", visitors], ["Відкрили картку фахівця", count("specialist_open")], ["Почали опитування", count("quiz_start")],
+    ["Натиснули «Записатися» / обрали вікно", count("booking_click") + count("slot_pick") + count("first_session_click")],
+    ["✅ Надіслали заявку до психолога", count("form_submit_psy")], ["✅ Залишили номер в опитуванні", count("quiz_contact")]];
+  return `<div class="card"><h3>Шлях до заявки</h3>
+    ${fails ? `<p style="background:#F6E3E3;color:#A86464;padding:10px 14px;border-radius:10px;margin-bottom:10px">⚠️ ${fails} разів заявка не змогла надіслатися в бот. Найчастіше причина — на сайті немає функцій Netlify (сайт оновили перетягуванням архіву) або не задані BOT_TOKEN / ADMIN_CHAT_ID.</p>` : ""}
+    <div class="bars-list">${steps.map(([k, c]) => `<div><span>${k}<div class="mini"><i style="width:${Math.round((c / Math.max(1, visitors)) * 100)}%"></i></div><small>${visitors ? ((c / visitors) * 100).toFixed(1) + "% від відвідувачів" : ""}</small></span><b>${c}</b></div>`).join("")}</div></div>`;
+}
+// ---- детальна аналітика опитування «Підбір фахівця»
+const QUIZ_Q = { mode: "Як зручніше: обрати самому чи підібрати", need: "Що зараз потрібно", concern: "Що турбує", who: "Для кого", age: "Вік", format: "Формат", budget: "Бюджет за сесію", time: "Зручний час", method: "Підхід" };
+function quizAnalytics(d, count) {
+  const started = count("quiz_start");
+  if (!started && !count("quiz_step")) return `<div class="card"><h3>Опитування «Підбір фахівця»</h3><p class="muted">Ще ніхто не проходив опитування цього місяця.</p></div>`;
+  const ev = (e) => d.events[e] || {};
+  const bar = (k, c, total, note = "") => `<div><span>${esc(k)}<div class="mini"><i style="width:${Math.round((c / Math.max(1, total)) * 100)}%"></i></div>${note ? `<small>${note}</small>` : ""}</span><b>${c}</b></div>`;
+  // воронка по кроках (номер кроку — на початку підпису)
+  const steps = Object.entries(ev("quiz_step")).sort((a, b) => a[0].localeCompare(b[0]));
+  const first = steps.length ? steps[0][1] : started;
+  const top = Math.max(1, started, first);
+  let prev = top;
+  const funnel = [bar("Відкрили опитування", started || first, top)].concat(steps.map(([k, c]) => {
+    const lost = prev - c, note = lost > 0 ? `−${lost} (${Math.round((lost / Math.max(1, prev)) * 100)}%) відпало перед цим кроком` : ""; prev = c;
+    return bar(k.replace(/^\d+\.\s*/, "Крок: "), c, top, note);
+  })).concat([bar("✅ Залишили номер", count("quiz_contact"), top), bar("✅ Побачили результат", count("quiz_done"), top), bar("Натиснули «Записатися» з результату", count("quiz_book"), top), bar("Попросили звʼязатися з адміністратором", count("quiz_admin"), top)]).join("");
+  // відповіді, згруповані за питаннями
+  const byQ = {};
+  Object.entries(ev("quiz_answer")).forEach(([l, c]) => { const m = /^(\w+):\s*(.*)$/.exec(l); if (!m) return; (byQ[m[1]] ||= {})[m[2]] = c; });
+  const answers = Object.keys(QUIZ_Q).filter((q) => byQ[q]).map((q) => {
+    const tot = Object.values(byQ[q]).reduce((t, x) => t + x, 0);
+    return `<details><summary style="cursor:pointer;padding:6px 0"><b>${QUIZ_Q[q]}</b> <span class="muted">· ${tot}</span></summary><div class="bars-list">${Object.entries(byQ[q]).sort((a, b) => b[1] - a[1]).map(([k, c]) => bar(k, c, tot)).join("")}</div></details>`;
+  }).join("") || `<p class="muted">Ще немає даних</p>`;
+  const exits = ev("quiz_exit"), exTot = Object.values(exits).reduce((t, x) => t + x, 0);
+  const reasons = ev("quiz_exit_reason"), rTot = Object.values(reasons).reduce((t, x) => t + x, 0);
+  const cErr = ev("quiz_contact_err");
+  return `<div class="card"><h3>Опитування «Підбір фахівця»</h3>
+    <div class="split" style="margin:0">
+      <div><h4 style="margin:6px 0">До якого кроку дійшли</h4><div class="bars-list">${funnel}</div></div>
+      <div>
+        <h4 style="margin:6px 0">На якому кроці зупинились</h4><div class="bars-list">${Object.entries(exits).sort((a, b) => b[1] - a[1]).map(([k, c]) => bar(k.replace(/^\d+\.\s*/, ""), c, exTot)).join("") || `<p class="muted">Ще немає даних</p>`}</div>
+        <h4 style="margin:14px 0 6px">Чому зупинились <span class="muted" style="font-weight:400">(відповідь при закритті)</span></h4><div class="bars-list">${Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, c]) => bar(k, c, rTot)).join("") || `<p class="muted">Ще ніхто не вказав причину</p>`}</div>
+        ${Object.keys(cErr).length ? `<h4 style="margin:14px 0 6px">Помилки на кроці з номером</h4><div class="bars-list">${Object.entries(cErr).map(([k, c]) => bar(k, c, count("quiz_contact_err"))).join("")}</div>` : ""}
+      </div>
+    </div>
+    <h4 style="margin:14px 0 6px">Що відповідали</h4>${answers}
+    <p class="muted" style="margin-top:8px">Детальні дані (кроки, відповіді, причини) збираються з 10 грудня 2026. Імена й телефони тут не зберігаються — вони приходять лише в бот.</p></div>`;
+}
 async function renderVisits() {
   const v = $("#view");
   const pd = state.visitScope === "podii";
@@ -600,6 +648,8 @@ async function renderVisits() {
         <div class="split"><div class="card"><h3>З якої реклами (utm_content / utm_campaign)</h3><div class="bars-list">${listOf(d.events.ev_ad || {}, count("ev_ad"))}</div><p class="muted" style="margin-top:8px">У рекламі додавайте до посилання <code>?utm_source=ig&amp;utm_content=назва</code></p></div>
         <div class="card"><h3>Як далеко прокручують</h3><div class="bars-list">${["25%", "50%", "75%", "100%"].filter((k) => sc[k]).map((k) => `<div><span>До ${k} сторінки<div class="mini"><i style="width:${Math.round((sc[k] / Math.max(1, opened)) * 100)}%"></i></div></span><b>${sc[k]}</b></div>`).join("") || `<p class="muted">Ще немає даних</p>`}</div></div></div>`;
     })() : ""}
+    ${pd ? "" : siteFunnel(d, visitors, count)}
+    ${pd ? "" : quizAnalytics(d, count)}
     <div class="card"><h3>Відвідувачі по днях</h3>
       <div class="chart" id="vChart">${days.map((x) => `<div class="col" data-tip="${x.day} ${MONTHS[m - 1]}: ${x.visitors} відвідувачів · ${x.views} переглядів"><div class="bar" style="height:${(x.visitors / max) * 100}%"></div>${x === peak && x.visitors ? `<span class="peak">${x.visitors}</span>` : ""}</div>`).join("")}</div>
       <div class="chart-x">${days.map((x) => `<span>${x.day % 5 === 1 ? x.day : ""}</span>`).join("")}</div>

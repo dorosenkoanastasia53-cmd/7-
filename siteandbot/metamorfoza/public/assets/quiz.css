@@ -42,3 +42,4 @@
 .qz-card .row{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:760px){.qz{padding:22px 18px}.qz-opts,.qz-opts.multi{grid-template-columns:1fr}.qz h3{font-size:25px}}
 
+.qz-nophone{background:none;border:0;color:var(--light);font-size:12px;text-decoration:underline;justify-self:start;padding:0;font-family:var(--sans)}

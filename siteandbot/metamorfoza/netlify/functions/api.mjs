@@ -69,7 +69,7 @@ const DEFAULT_CONFIG = {
 };
 // події, які сайт рахує (інші ігноруються); джерела перших відвідувань за день
 const TRACK_EVENTS = ["page_view", "time", "booking_click", "choose_specialist", "first_session_click", "specialist_open", "slot_pick",
-  "event_open", "event_register", "form_submit_psy", "form_submit_event", "pay_click", "telegram_click", "instagram_click", "map_click", "rent_click", "promo_click", "qr_zapys", "qr_podii", "qr_rivnovaha", "event_book", "event_book_click", "page_kino", "page_piznannia", "page_rivnovaha", "page_karta_bazhan", "page_pidsumky", "quiz_start", "quiz_done", "quiz_all", "quiz_admin", "qr_pidbir", "quiz_tg_fallback"];
+  "event_open", "event_register", "form_submit_psy", "form_submit_event", "pay_click", "telegram_click", "instagram_click", "map_click", "rent_click", "promo_click", "qr_zapys", "qr_podii", "qr_rivnovaha", "event_book", "event_book_click", "page_kino", "page_piznannia", "page_rivnovaha", "page_karta_bazhan", "page_pidsumky", "quiz_start", "quiz_done", "quiz_all", "quiz_admin", "qr_pidbir", "quiz_tg_fallback", "quiz_step", "quiz_answer", "quiz_exit", "quiz_exit_reason", "quiz_contact", "quiz_contact_err", "quiz_nophone", "quiz_book", "form_send_fail"];
 const TIME_BUCKETS = ["до 10 с", "10–30 с", "30 с – 1 хв", "1–3 хв", "3–10 хв", "понад 10 хв"];
 const timeBucket = (s) => TIME_BUCKETS[s < 10 ? 0 : s < 30 ? 1 : s < 60 ? 2 : s < 180 ? 3 : s < 600 ? 4 : 5];
 const SOURCES = ["Пряме", "Instagram", "Telegram", "Facebook", "Google", "QR-код", "Інше"];
@@ -188,9 +188,11 @@ function podiiApply(st, body, day) {
 async function podiiTrack(db, body) {
   const list = (Array.isArray(body.batch) ? body.batch : [body]).slice(0, 50);
   const day = today(), key = `podii-analytics-${day.slice(0, 7)}`;
-  const st = (await db.get(key)) || { days: {}, events: {}, sources: {}, timeBuckets: {} };
-  list.forEach((ev) => ev && typeof ev === "object" && podiiApply(st, ev, day));
-  await db.set(key, st);
+  await db.update(key, (cur) => {
+    const st = cur || { days: {}, events: {}, sources: {}, timeBuckets: {} };
+    list.forEach((ev) => ev && typeof ev === "object" && podiiApply(st, ev, day));
+    return st;
+  }).catch(() => {});
 }
 
 async function handle(req) {
@@ -218,7 +220,10 @@ async function handle(req) {
     const e = str(body.e, 40), label = str(body.label, 60);
     if (!TRACK_EVENTS.includes(e)) return json({ ok: true });
     const day = today(), key = `analytics-${day.slice(0, 7)}`;
-    const st = (await db.get(key)) || { days: {}, events: {}, sources: {} };
+    // атомарно: інакше одночасні події (крок опитування + відповідь) перезаписують одна одну і губляться
+    await db.update(key, (cur) => {
+    const st = cur || { days: {}, events: {}, sources: {} };
+    st.days ||= {}; st.events ||= {}; st.sources ||= {};
     const d = (st.days[day] ||= { views: 0, visitors: 0 });
     if (e === "time") {
       // час на сайті: total — скільки секунд вкладка була відкрита й видима за цей візит, prev — що вже надсилали раніше
@@ -236,7 +241,8 @@ async function handle(req) {
       const ev = (st.events[e] ||= {});
       ev[label || "—"] = (ev[label || "—"] || 0) + 1;
     }
-    await db.set(key, st);
+    return st;
+    }).catch(() => {});
     return json({ ok: true });
   }
 

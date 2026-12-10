@@ -428,7 +428,7 @@ footer{background:#0B240A;color:var(--light);padding:40px 0;font-size:13px}
   .m-body{padding:24px 20px}
 }
 </style>
-<link rel="stylesheet" href="assets/quiz.css?v=2">
+<link rel="stylesheet" href="assets/quiz.css?v=3">
 </head>
 <body>
 
@@ -736,8 +736,8 @@ footer{background:#0B240A;color:var(--light);padding:40px 0;font-size:13px}
 </div>
 <div class="lightbox" id="lightbox" onclick="this.classList.remove('open')"><img id="lbImg" alt=""></div>
 
-<script src="assets/specialists.js?v=2"></script>
-<script src="assets/quiz.js?v=2"></script>
+<script src="assets/specialists.js?v=3"></script>
+<script src="assets/quiz.js?v=3"></script>
 <script>
 /* =====================================================================
    ДАНІ САЙТУ — редагуйте тут. Розмітка нижче оновиться автоматично.
@@ -1299,7 +1299,7 @@ function openModal(id) {
   $("#modal").classList.add("open");
   document.body.style.overflow = "hidden";
 }
-function closeModal() { $("#modal").classList.remove("open"); document.body.style.overflow = ""; }
+function closeModal() { if ($("#modalBox").classList.contains("quiz-modal")) quizAbandon("закрили"); $("#modal").classList.remove("open"); document.body.style.overflow = ""; }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); $("#lightbox").classList.remove("open"); } });
 
 // availability
@@ -1458,6 +1458,7 @@ async function sendRequest(f, msg, text, onSuccess) {
     onSuccess();
     show("Дякуємо! Заявку отримано 🤍 Запис буде підтверджено після звʼязку з адміністратором — ми напишемо вам протягом дня.", true);
   } catch {
+    track("form_send_fail", f.id === "evForm" ? "Запис на подію" : "Запис до психолога");
     show("Не вдалося надіслати. Напишіть нам у Telegram @dorosenkoanastasia50 — відповімо швидко.", false);
   } finally {
     btn.disabled = false; btn.textContent = label;

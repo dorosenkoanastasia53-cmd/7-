@@ -27,7 +27,7 @@ const SPECIALISTS = [
       { service: "Парна сесія", duration: "60 хв", price: 1500 },
       { service: "МАК-сесія", duration: "90 хв", price: 1200 },
     ],
-    status: "full",
+    status: "free",
   },
   {
     id: "olha",

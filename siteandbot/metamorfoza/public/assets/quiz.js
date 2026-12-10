@@ -25,21 +25,60 @@ const QUIZ = [
   { id: "contact", q: "Куди надіслати результат?", hint: "Адміністратор напише вам, допоможе з вибором і часом. Це ні до чого не зобовʼязує.", contact: true },
 ];
 const EXCLUSIVE = ["anytime", "other", "try"];
-const quiz = { step: 0, a: {}, name: "", phone: "" };
+const quiz = { step: 0, a: {}, name: "", phone: "", run: null };
+// ---- аналітика опитування: до якого кроку дійшли, що відповідали, де й чому зупинились (анонімно, без імені й телефону)
+const qLabel = (st) => `${String(QUIZ.indexOf(st) + 1).padStart(2, "0")}. ${st.q}`.slice(0, 60);
+const optText = (st, k) => ((st.opts || []).find((o) => o[0] === k) || [, k])[1];
+function qTrackStep(st) {
+  const r = quiz.run; if (!r || r.reached.has(st.id)) return;
+  r.reached.add(st.id); r.last = st; track("quiz_step", qLabel(st));
+}
+function qTrackAnswer(st) {
+  const r = quiz.run; if (!r || r.answered.has(st.id)) return;
+  r.answered.add(st.id);
+  [].concat(quiz.a[st.id] || []).forEach((k) => track("quiz_answer", `${st.id}: ${optText(st, k)}`.slice(0, 60)));
+}
+// людина пішла, не дійшовши до результату
+function quizAbandon(how) {
+  const r = quiz.run; if (!r || r.done || r.exited || !r.last) return;
+  r.exited = true; track("quiz_exit", qLabel(r.last), { how });
+}
+window.addEventListener("pagehide", () => quizAbandon("пішли зі сторінки"));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") quizAbandon("згорнули сторінку"); });
+const EXIT_REASONS = ["Просто дивлюся, поки не готовий(а)", "Не хочу залишати номер телефону", "Забагато запитань", "Не знайшов(ла) свого варіанту відповіді", "Дорого", "Пройду пізніше"];
+// замість миттєвого закриття — одне необовʼязкове питання «що завадило?»
+function quizClose() {
+  const r = quiz.run;
+  if (!r || r.done || r.exited || !r.last || r.answered.size === 0) { quizAbandon("закрили"); return qh().close ? qh().close() : closeModal(); }
+  qRoot().innerHTML = `<div class="qz"><div class="qz-step">Перш ніж піти</div><h3>Що завадило пройти до кінця?</h3>
+    <div class="hint">Один клік — і ми зробимо опитування зручнішим</div>
+    <div class="qz-opts">${EXIT_REASONS.map((t) => `<button class="qz-opt" data-reason="${esc(t)}"><span>${t}</span><i></i></button>`).join("")}</div>
+    <div class="qz-nav"><button class="btn btn-main btn-sm" data-back="1">← Повернутися до опитування</button><button class="btn btn-out btn-sm" data-reason="">Просто закрити</button></div></div>`;
+  qRoot().onclick = (e) => {
+    const b = e.target.closest("[data-reason]"), back = e.target.closest("[data-back]");
+    if (back) return renderQuiz();
+    if (!b) return;
+    if (b.dataset.reason) track("quiz_exit_reason", b.dataset.reason, { step: qLabel(r.last) });
+    quizAbandon("закрили");
+    qh().close ? qh().close() : closeModal();
+  };
+}
 function quizSteps() { return QUIZ.filter((x) => !x.skip || !x.skip(quiz.a)); }
 // сторінка, що підключає опитування, може задати QUIZ_HOOKS: root(), open(), close(), book(id), more(id), all(), inline
 const qh = () => window.QUIZ_HOOKS || {};
 const qRoot = () => (qh().root ? qh().root() : $("#modalBox"));
-const qClose = () => (qh().inline ? "" : `<button class="modal-close" onclick="closeModal()" aria-label="Закрити">×</button>`);
+const qClose = () => (qh().inline ? "" : `<button class="modal-close" onclick="quizClose()" aria-label="Закрити">×</button>`);
 function openQuiz() {
   quiz.step = 0; quiz.a = {};
+  quiz.run = { reached: new Set(), answered: new Set(), last: null, done: false, exited: false, contactErr: false };
   if (qh().open) qh().open();
   else { $("#modalBox").className = "modal-box quiz-modal"; $("#modal").classList.add("open"); document.body.style.overflow = "hidden"; }
   renderQuiz();
 }
 function renderQuiz() {
   const steps = quizSteps(), st = steps[quiz.step];
-  if (!st) return quizResult();
+  if (!st) { if (quiz.run) quiz.run.done = true; return quizResult(); }
+  qTrackStep(st);
   const val = quiz.a[st.id], on = (k) => (st.multi ? (val || []).includes(k) : val === k);
   const body = st.contact
     ? `<form class="qz-contact" novalidate>
@@ -47,6 +86,7 @@ function renderQuiz() {
         <label>Номер телефону *<input name="phone" type="tel" inputmode="tel" value="${esc(quiz.phone)}" placeholder="+380" autocomplete="tel"></label>
         <label class="check"><input type="checkbox" name="agree" checked> Погоджуюсь на обробку персональних даних. Інформація конфіденційна.</label>
         <div class="qz-err"></div>
+        <button type="button" class="qz-nophone" data-nophone="1">Не хочу залишати номер</button>
         <div class="qz-nav"><button type="button" class="btn btn-out btn-sm" data-nav="back">← Назад</button><button class="btn btn-main btn-sm" type="submit">Показати результат</button></div></form>`
     : `<div class="qz-opts ${st.multi ? "multi" : ""}">${st.opts.map(([k, t]) => `<button class="qz-opt ${on(k) ? "on" : ""}" data-k="${k}"><span>${t}</span><i></i></button>`).join("")}</div>
       <div class="qz-nav">${quiz.step ? `<button class="btn btn-out btn-sm" data-nav="back">← Назад</button>` : "<span></span>"}
@@ -60,11 +100,17 @@ function renderQuiz() {
     e.preventDefault();
     quiz.name = form.name.value.trim(); quiz.phone = form.phone.value.trim();
     const err = (t) => { form.querySelector(".qz-err").textContent = t; };
-    if (quiz.phone.replace(/\D/g, "").length < 9) return err("Будь ласка, вкажіть номер телефону.");
-    if (!form.agree.checked) return err("Потрібна згода на обробку даних.");
+    const r = quiz.run, bad = (t, why) => { if (r && !r.contactErr) { r.contactErr = true; track("quiz_contact_err", why); } err(t); };
+    if (quiz.phone.replace(/\D/g, "").length < 9) return bad("Будь ласка, вкажіть номер телефону.", quiz.phone ? "Неповний номер" : "Без номера");
+    if (!form.agree.checked) return bad("Потрібна згода на обробку даних.", "Без згоди на обробку даних");
+    track("quiz_contact", quiz.name ? "З імʼям" : "Без імені");
     quiz.step++; renderQuiz();
   };
   qRoot().onclick = (e) => {
+    if (e.target.closest("[data-nophone]")) {
+      track("quiz_exit_reason", "Не хочу залишати номер телефону", { step: qLabel(st) });
+      return quizNoPhone();
+    }
     const o = e.target.closest(".qz-opt"), n = e.target.closest("[data-nav]");
     if (o) {
       const k = o.dataset.k;
@@ -72,9 +118,9 @@ function renderQuiz() {
         const arr = new Set(quiz.a[st.id] || []);
         if (arr.has(k)) arr.delete(k); else if (EXCLUSIVE.includes(k)) arr.clear(), arr.add(k); else EXCLUSIVE.forEach((x) => arr.delete(x)), arr.add(k);
         quiz.a[st.id] = [...arr]; renderQuiz();
-      } else { quiz.a[st.id] = k; quiz.step++; renderQuiz(); }
+      } else { quiz.a[st.id] = k; qTrackAnswer(st); quiz.step++; renderQuiz(); }
     }
-    if (n) { if (form) { quiz.name = form.name.value.trim(); quiz.phone = form.phone.value.trim(); } quiz.step += n.dataset.nav === "back" ? -1 : 1; renderQuiz(); }
+    if (n) { if (form) { quiz.name = form.name.value.trim(); quiz.phone = form.phone.value.trim(); } if (n.dataset.nav === "next" && st.multi) qTrackAnswer(st); quiz.step += n.dataset.nav === "back" ? -1 : 1; renderQuiz(); }
   };
 }
 const slotKind = (x) => { const wd = (x.date.getDay() + 6) % 7, h = +x.time.slice(0, 2); return wd >= 5 ? "weekend" : h < 12 ? "morning" : h < 17 ? "day" : "evening"; };
@@ -141,6 +187,22 @@ async function quizSend(res, extra) {
     return r.ok && j.ok !== false;
   } catch { return false; }
 }
+// людина не хоче залишати номер: пропонуємо подивитися всіх фахівців або написати самостійно
+function quizNoPhone() {
+  qRoot().innerHTML = `${qClose()}<div class="qz"><div class="qz-step">Без номера</div><h3>Без проблем</h3>
+    <div class="hint">Номер потрібен лише для того, щоб адміністратор допоміг із вибором і часом. Можна інакше:</div>
+    <div class="qz-alt" style="margin-top:6px"><div class="row">
+      <button class="btn btn-main btn-sm" data-go="all">Переглянути всіх фахівців</button>
+      <a class="btn btn-out btn-sm" href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener" data-go="tg">Написати в Telegram</a></div></div>
+    <div class="qz-nav"><button class="btn btn-out btn-sm" data-go="back">← Повернутися</button></div></div>`;
+  qRoot().onclick = (e) => {
+    const g = e.target.closest("[data-go]"); if (!g) return;
+    if (g.dataset.go === "back") return renderQuiz();
+    track("quiz_nophone", g.dataset.go === "all" ? "Переглянути всіх фахівців" : "Написати в Telegram");
+    quizAbandon("без номера");
+    if (g.dataset.go === "all") { if (qh().all) qh().all(); else { closeModal(); $("#specialists").scrollIntoView(); } }
+  };
+}
 // якщо автоматично надіслати не вдалося: копіюємо відповіді й відкриваємо Telegram адміністратора
 function quizFallback() {
   return `Відповіді не вдалося надіслати автоматично. <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener" onclick="quizCopy()"><b>Надішліть їх нам у Telegram</b></a> — ми скопіюємо текст, вам лишиться лише вставити.`;
@@ -175,6 +237,7 @@ async function quizResult() {
     <div class="qz-nav"><button class="btn btn-out btn-sm" data-nav="restart">Пройти ще раз</button>${pick ? `<button class="btn btn-main btn-sm" data-nav="done">Готово</button>` : ""}</div></div>`;
   qRoot().onclick = (e) => {
     const b = e.target.closest("[data-book]"), mo = e.target.closest("[data-more]"), n = e.target.closest("[data-nav]");
+    if (b) track("quiz_book", (SPECIALISTS.find((x) => x.id === b.dataset.book) || {}).name || "");
     if (b) { if (qh().book) qh().book(b.dataset.book, b, res); else { qRoot().onclick = null; bookSpec(b.dataset.book); const f = $("#bookForm"); f.request.value = quizSummary(); if (quiz.name) f.name.value = quiz.name; f.contact.value = quiz.phone; } }
     if (mo) { if (qh().more) qh().more(mo.dataset.more); else { qRoot().onclick = null; openModal(mo.dataset.more); } }
     if (n && n.dataset.nav === "done") { if (qh().close) qh().close(); else closeModal(); }
