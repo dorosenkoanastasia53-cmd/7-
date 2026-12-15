@@ -68,11 +68,13 @@ EVENTS = {
         dates=[("2026-12-20", "12:00", "14:30", dict(tg_price="700 грн")),
                ("2026-12-20@16:00", "16:00", "18:30", dict(tg_price="700 грн")),
                ("2026-12-26", "12:00", "14:30", dict(price="900 грн", host="Яна Турчанінова",
-                                                     pay="https://ibanoplata.com/iban-qr/f82517e9fcbc435483440e8f36bca2b3"))],  # 450 грн
+                                                     pay="https://ibanoplata.com/iban-qr/f82517e9fcbc435483440e8f36bca2b3")),  # 450 грн
+               ("2026-12-26@16:00", "16:00", "18:30", dict(price="900 грн", host="Яна Турчанінова",
+                                                           pay="https://ibanoplata.com/iban-qr/f82517e9fcbc435483440e8f36bca2b3"))],
         full=["2026-12-20"],                       # запасна позначка «місць немає» (головне — /admin)
         last=["2026-12-20@16:00"],                 # запасна позначка «останнє місце»
-        new_groups=["2026-12-20@16:00", "2026-12-26"],  # позначка «нова група»
-        hosts_extra=[dict(name="Яна Турчанінова", role="психологиня, психотерапевтка · веде групу 26.12",
+        new_groups=["2026-12-20@16:00", "2026-12-26", "2026-12-26@16:00"],  # позначка «нова група»
+        hosts_extra=[dict(name="Яна Турчанінова", role="психологиня, психотерапевтка · веде групи 26.12",
                           photo="../assets/img/host-turchaninova.webp",
                           bio="Гештальт-підхід. Працює з темами стосунків, тривожності, особистих меж і внутрішньої опори. Поруч із нею можна трохи розслабитися та видихнути.")],
         price=None, price_note=None, seats=6, seats_word="місць",   # ціну показуємо лише в зустрічі 26.12
@@ -528,7 +530,7 @@ def calendar_page():
   <a class="btn btn-red" href="../{ORDER[0]}/">Програма й ведучі</a>
 </div></section>
 """)
-    desc = "Створення карти бажань на 2027 у просторі «Метаморфоза»: 20 грудня о 12:00 і 16:00, 26 грудня о 12:00. Запис онлайн."
+    desc = "Створення карти бажань на 2027 у просторі «Метаморфоза»: 20 і 26 грудня о 12:00 і 16:00. Запис онлайн."
     return head("Карта бажань 2027 · грудень — Метаморфоза", desc, "event-wishmap-2027", "../") + nav("cal", 'data-reg=""') + f"""
 <section class="hero"><div class="wrap">
  <div>
@@ -537,7 +539,7 @@ def calendar_page():
   <h1>Створення <em>карти бажань</em> на 2027</h1>
   <div class="sub">Затишний кінець року разом</div>
   <p class="lead">Новорічна зустріч з психологом: зрозуміти, чого ви насправді хочете, і скласти план, як це здійснити. Оберіть групу і забронюйте місце за 30 секунд.</p>
-  <div class="facts"><span>📅 20.12 · 12:00 і 16:00</span><span>✨ 26.12 · 12:00 — нова група</span><span>📍 {ADDR} · {METRO}</span></div>
+  <div class="facts"><span>📅 20.12 · 12:00 і 16:00</span><span>✨ 26.12 · 12:00 і 16:00 — нові групи</span><span>📍 {ADDR} · {METRO}</span></div>
   <div class="next" id="next-box" hidden><b></b><span><strong></strong><em style="font-style:normal"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="">Записатися</a></div>
  </div>
  {poster_block(EVENTS[ORDER[0]], ORDER[0]) if len(ORDER) == 1 else '<div class="poster"><img src="../assets/img/calendar-december-720.webp" width="720" height="900" fetchpriority="high" alt="Календар подій «Метаморфози»"></div>'}
