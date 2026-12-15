@@ -273,3 +273,5 @@ footer .addr a{color:var(--gold)}
 .row .s.last,.row .s .last{color:var(--berry)}
 @media(max-width:900px){.row .btn{white-space:nowrap}}
 .poster .pcard + .seal{left:auto;right:-10px;bottom:auto;top:-22px}
+/* 4 дати у вікні запису — сітка 2×2 */
+.pick:has(> button:nth-child(4):last-child) button{flex:1 1 calc(50% - 4px);min-width:calc(50% - 4px)}
