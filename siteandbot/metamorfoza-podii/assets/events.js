@@ -202,6 +202,7 @@
     var e = EV[slug], x = key ? (e.dates.filter(function (y) { return y.date === key; })[0] || {}) : {};
     var o = {}; for (var k in e) o[k] = e[k];
     if (x.price) o.price = x.price; if (x.host) o.host = x.host; if (x.pay) o.pay = x.pay;
+    o.tgPrice = x.tg_price || o.price; // ціна для Telegram (на сайті може бути прихована)
     return o;
   }
   function z(n) { return ('0' + n).slice(-2); }
@@ -321,7 +322,7 @@
     paid.onclick = function () {
       paid.disabled = true; clearPending();
       sendTG(['✅ «Я оплатив(ла)» — «' + ev.title + '»', '📅 ' + when, '👤 ' + o.name + ' · ' + o.contact,
-        '💸 Перевірте надходження передоплати' + (half ? ' ' + half + ' грн' : '') + ' і підтвердіть запис у кабінеті'].join('\n')).catch(function () {});
+        '💸 Перевірте надходження передоплати' + (halfOf({ price: ev.tgPrice }) ? ' ' + halfOf({ price: ev.tgPrice }) + ' грн' : '') + ' і підтвердіть запис у кабінеті'].join('\n')).catch(function () {});
       track('event_register', 'Я оплатив(ла) · ' + ev.title); ga('purchase', { item_name: ev.title, currency: 'UAH', value: half }); flushTrack();
       show('done');
     };
@@ -334,9 +335,9 @@
   // бронь у кабінеті + заявка в Telegram; o = {slug, date, name, contact, comment, mode}
   function doBook(o) {
     var ev = sv(o.slug, o.date), dt = ev.dates.filter(function (x) { return x.date === o.date; })[0];
-    var when = human(o.date, dt.time), page = location.href.split('#')[0], half = halfOf(ev), mode = o.mode;
+    var when = human(o.date, dt.time), page = location.href.split('#')[0], half = halfOf({ price: ev.tgPrice }), mode = o.mode;
     var book = mode === 'wait' || mode === 'only' || !API ? Promise.resolve({ ok: false }) :
-      postJSON(API + '?a=event-book', { slug: o.slug, date: o.date, name: o.name, contact: o.contact, option: when + (ev.price ? ' — ' + ev.price : '') + (mode === 'pay' ? ' · передоплата 50%' : ' · просить звʼязатися'), comment: o.comment || '' })
+      postJSON(API + '?a=event-book', { slug: o.slug, date: o.date, name: o.name, contact: o.contact, option: when + (ev.tgPrice ? ' — ' + ev.tgPrice : '') + (mode === 'pay' ? ' · передоплата 50%' : ' · просить звʼязатися'), comment: o.comment || '' })
         .catch(function () { return { ok: false }; });
     return book.then(function (b) {
       if (b._status === 409) { var e409 = new Error('full'); e409.full = b.error; throw e409; }
@@ -347,7 +348,7 @@
         '📅 ' + when,
         mode === 'only' ? '🙋 Запропонуйте місце, якщо звільниться (від групи о ' + startOf(altFor(o.slug, o.date) || dt) + ' відмовились)' : '',
         o.from ? '↪️ Обрали нову групу о ' + startOf(dt) + ', бо на ' + startOf(dateOf(o.slug, o.from)) + ' місць немає' : '',
-        ev.price ? '💳 ' + ev.price : '',
+        ev.tgPrice ? '💳 ' + ev.tgPrice : '',
         ev.host ? '👩‍⚕️ Ведуча: ' + ev.host : '',
         mode === 'pay' ? '💸 Перейшли до оплати 50%' + (half ? ' (' + half + ' грн)' : '') + ', чекаємо «Я оплатив(ла)»' : mode === 'call' ? '📞 Просить спершу звʼязатися (без передоплати)' : '',
         'Імʼя: ' + o.name,
@@ -359,7 +360,7 @@
       ].filter(Boolean).join('\n');
       return sendTG(text).catch(function () {
         if (!REGISTER) { if (!stored) throw 0; return; }
-        return postJSON(REGISTER, { event: ev.title, kind: ev.kind, host: ev.host, price: ev.price, date: when, name: o.name, contact: o.contact, comment: o.comment, page: page })
+        return postJSON(REGISTER, { event: ev.title, kind: ev.kind, host: ev.host, price: ev.tgPrice, date: when, name: o.name, contact: o.contact, comment: o.comment, page: page })
           .then(function (r) { if (!r.ok && !stored) throw 0; });
       });
     }).then(function () {
