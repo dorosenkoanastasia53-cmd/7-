@@ -573,7 +573,15 @@ function siteFunnel(d, visitors, count) {
     ["✅ Надіслали заявку до психолога", count("form_submit_psy")], ["✅ Залишили номер в опитуванні", count("quiz_contact")]];
   return `<div class="card"><h3>Шлях до заявки</h3>
     ${fails ? `<p style="background:#F6E3E3;color:#A86464;padding:10px 14px;border-radius:10px;margin-bottom:10px">⚠️ ${fails} разів заявка не змогла надіслатися в бот. Найчастіше причина — на сайті немає функцій Netlify (сайт оновили перетягуванням архіву) або не задані BOT_TOKEN / ADMIN_CHAT_ID.</p>` : ""}
-    <div class="bars-list">${steps.map(([k, c]) => `<div><span>${k}<div class="mini"><i style="width:${Math.round((c / Math.max(1, visitors)) * 100)}%"></i></div><small>${visitors ? ((c / visitors) * 100).toFixed(1) + "% від відвідувачів" : ""}</small></span><b>${c}</b></div>`).join("")}</div></div>`;
+    <div class="bars-list">${steps.map(([k, c]) => `<div><span>${k}<div class="mini"><i style="width:${Math.round((c / Math.max(1, visitors)) * 100)}%"></i></div><small>${visitors ? ((c / visitors) * 100).toFixed(1) + "% від відвідувачів" : ""}</small></span><b>${c}</b></div>`).join("")}</div>
+    <h4 style="margin:16px 0 6px">Запис на події («Карта бажань»)</h4>
+    <div class="bars-list">${(() => {
+      const ev = [["Відкрили подію (картка на сайті або сторінка події)", count("event_open")], ["Натиснули «Забронювати місце»", count("event_book_click") + count("event_register")],
+        ["✅ Надіслали бронь", count("form_submit_event")], ["💸 Перейшли до передоплати", count("pay_click")]];
+      const top = Math.max(1, ev[0][1]);
+      return ev.map(([k, c]) => `<div><span>${k}<div class="mini"><i style="width:${Math.round((c / top) * 100)}%"></i></div></span><b>${c}</b></div>`).join("");
+    })()}</div>
+    <p class="muted" style="margin-top:8px">Точний список бронювань — у вкладці «Записи на події». Тут — скільки людей пройшло кожен крок.</p></div>`;
 }
 // ---- детальна аналітика опитування «Підбір фахівця»
 const QUIZ_Q = { mode: "Як зручніше: обрати самому чи підібрати", need: "Що зараз потрібно", concern: "Що турбує", who: "Для кого", age: "Вік", format: "Формат", budget: "Бюджет за сесію", time: "Зручний час", method: "Підхід" };
