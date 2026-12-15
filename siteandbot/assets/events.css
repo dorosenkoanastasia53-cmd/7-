@@ -133,7 +133,7 @@ h2.t em{color:var(--pine2)}
 .row .ti a:hover{color:var(--berry)}
 .row .ti small{display:block;font-size:12px;color:var(--light)}
 .row .ti .bar{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ec);margin-right:8px;vertical-align:middle}
-.row .s{font-size:12px;color:var(--berry);font-weight:500;white-space:nowrap}
+.row .s{font-size:12px;color:var(--berry);font-weight:500}
 .row.past{opacity:.4}.row.past .btn{pointer-events:none;background:var(--light)}
 .row.is-next{background:linear-gradient(90deg,rgba(233,201,143,.25),transparent)}
 .row.is-next .w b:after{content:" · найближча";color:var(--berry)}
@@ -267,3 +267,8 @@ footer .addr a{color:var(--gold)}
 .call-hint[hidden],.callgo[hidden]{display:none!important}
 .newg{font-style:normal;color:var(--berry);font-weight:500}
 .full-note b{color:var(--berry)}
+.pcard .d{flex-wrap:wrap;gap:14px 22px}
+.pcard .d .sold{opacity:.4;text-decoration:line-through}
+.row .s.last,.row .s .last{color:var(--berry)}
+@media(max-width:900px){.row .btn{white-space:nowrap}}
+.poster .pcard + .seal{left:auto;right:-10px;bottom:auto;top:-22px}

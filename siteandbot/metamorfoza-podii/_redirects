@@ -2,3 +2,14 @@
 /podii/     /   301
 /kalendar   /   301
 /calendar   /   301
+# події, яких зараз немає на сайті — ведемо на календар (302: адреси можуть знову знадобитися)
+/rivnovaha    /   302
+/rivnovaha/*  /   302
+/kino         /   302
+/kino/*       /   302
+/piznannia    /   302
+/piznannia/*  /   302
+/moi-opory    /   302
+/moi-opory/*  /   302
+/pidsumky     /   302
+/pidsumky/*   /   302

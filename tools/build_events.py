@@ -62,16 +62,22 @@ EVENTS = {
         tagline="Чого ти насправді хочеш?",
         sub="Не лише загадати, а ще й здійснити",
         lead="Зрозумієте, чого хочете саме ви, а не «як у всіх» і не «так треба», і складете план, як це здійснити.",
-        schedule="Неділі, 6 і 20 грудня", time="12:00–14:30 · 20.12 ще група о 16:00", start="2,5 години",
-        # ключ «дата@час» — друга група того самого дня
-        dates=[("2026-12-06", "12:00", "14:30"), ("2026-12-20", "12:00", "14:30"), ("2026-12-20@16:00", "16:00", "18:30")],
-        full=["2026-12-20"],                       # повністю заброньовано (показуємо «місць немає»)
-        new_groups=["2026-12-20@16:00"],           # позначка «нова група»
-        price="700 грн", price_note="усі матеріали включено", seats=6, seats_word="місць",
-        host="Анастасія Дорошенко", host_role="психологиня, КПТ · МАК", host_photo="../assets/img/host-doroshenko.webp",
+        schedule="Нд 20.12 · Сб 26.12", time="12:00 і 16:00", start="2,5 години",
+        # ключ «дата@час» — друга група того самого дня; 4-й елемент — своє для зустрічі (ціна, ведуча, оплата)
+        dates=[("2026-12-20", "12:00", "14:30"), ("2026-12-20@16:00", "16:00", "18:30"),
+               ("2026-12-26", "12:00", "14:30", dict(price="900 грн", host="Яна Турчанінова",
+                                                     pay="https://ibanoplata.com/iban-qr/6441267ca0954fa682c546c001ae14c7"))],
+        full=["2026-12-20"],                       # запасна позначка «місць немає» (головне — /admin)
+        last=["2026-12-20@16:00"],                 # запасна позначка «останнє місце»
+        new_groups=["2026-12-20@16:00", "2026-12-26"],  # позначка «нова група»
+        hosts_extra=[dict(name="Яна Турчанінова", role="психологиня, психотерапевтка · веде групу 26.12",
+                          photo="../assets/img/host-turchaninova.webp",
+                          bio="Гештальт-підхід. Працює з темами стосунків, тривожності, особистих меж і внутрішньої опори. Поруч із нею можна трохи розслабитися та видихнути.")],
+        price="700 грн", price_note="20.12 — 700 грн · 26.12 — 900 грн · матеріали включено", seats=6, seats_word="місць",
+        host="Анастасія Дорошенко", host_role="психологиня, КПТ · МАК · веде групи 20.12", host_photo="../assets/img/host-doroshenko.webp",
         host_bio="Інтегративний підхід: КПТ, МАК, сексологія, сімейна психологія. Дає інструменти, з якими далі можна справлятися самостійно.",
         host_link="https://www.instagram.com/psy_anastasiia_d/",
-        poster="event-wishmap-2027",
+        poster=None, og="event-wishmap-2027",   # стара афіша з 6.12 — на сайті показуємо картку з актуальними групами
         q="Чого ви <em>насправді</em> хочете в новому році?",
         intro=["Цього разу не лише загадаємо бажання, а ще й складемо план, як його здійснити.",
                "Подаруйте собі 2,5 години про себе й свої мрії, щоб увійти в 2027-й із ясністю, а не з втомою."],
@@ -190,7 +196,14 @@ EVENTS = {
         cta="Завершіть рік з ясністю",
     ),
 }
-ORDER = ["rivnovaha", "karta-bazhan", "piznannia", "kino", "moi-opory", "pidsumky"]
+# на сайті зараз лише «Карта бажань»; інші події лишаються в даних, щоб легко повернути
+ORDER = ["karta-bazhan"]
+REMOVED = ["rivnovaha", "piznannia", "kino", "moi-opory", "pidsumky"]  # старі адреси ведуть на календар
+
+# 4-й елемент дати → e["dopts"][ключ]; далі всюди дати — (ключ, початок, кінець)
+for _e in EVENTS.values():
+    _e["dopts"] = {t[0]: t[3] for t in _e["dates"] if len(t) > 3}
+    _e["dates"] = [tuple(t[:3]) for t in _e["dates"]]
 
 # ---------------------------------------------------------------- ХЕЛПЕРИ
 DOW = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"]
@@ -229,7 +242,8 @@ def js_events():
         e = EVENTS[k]
         out[k] = dict(title=e["title"], kind=e["kind"], host=e["host"] or "", price=e["price"] or "", pay=e.get("pay") or "",
                       seatsText="Камерна група",
-                      dates=[dict(date=d, time=tspan(s, en), end=en, full=d in e.get("full", []), new=d in e.get("new_groups", [])) for d, s, en in e["dates"]])
+                      dates=[dict(date=d, time=tspan(s, en), end=en, full=d in e.get("full", []), last=d in e.get("last", []),
+                                  new=d in e.get("new_groups", []), **e["dopts"].get(d, {})) for d, s, en in e["dates"]])
     return json.dumps(out, ensure_ascii=False)
 
 
@@ -348,8 +362,9 @@ def poster_block(e, slug, eager=True):
     attrs = 'fetchpriority="high"' if eager else 'loading="lazy"'
     if e["poster"]:
         return f"""<div class="poster"><img src="../assets/img/{e['poster']}-720.webp" width="720" height="900" {attrs} alt="Афіша: {E(e['title'])} у просторі «Метаморфоза»"></div>"""
-    ds = "".join(f'<div><b>{dd(d)}</b><span>{DOW[D(d).weekday()]} · {s}</span></div>' for d, s, en in e["dates"])
-    host = f"<br>ведуча — {E(e['host'])},<br>{E(e['host_role'])}" if e["host"] else "<br>веде психолог"
+    ds = "".join(f'<div{" class=sold" if d in e.get("full", []) else ""}><b>{dd(d)}</b><span>{DOW[D(d).weekday()]} · {s}</span></div>' for d, s, en in e["dates"])
+    extra = [h["name"] for h in e.get("hosts_extra", [])]
+    host = (f"<br>ведучі — {E(', '.join([e['host']] + extra))}" if extra else f"<br>ведуча — {E(e['host'])},<br>{E(e['host_role'])}") if e["host"] else "<br>веде психолог"
     return f"""<div class="poster"><div class="pcard">
   <div class="k">{E(e['tagline'])}</div><div class="t">{E(e['title'])}</div>
   <div class="s">{E(e['sub'])}</div>
@@ -366,7 +381,7 @@ def event_page(slug):
     desc = f"{e['title']} — {e['kind'].lower()} у просторі «Метаморфоза». {e['schedule']}, {e['time']}. {e['price'] or ''}. Камерна група. {METRO}."
     facts = [f"📅 {e['schedule']}", f"🕒 {e['time']}", f"🌱 {e['start']}", f"📍 {METRO}"]
     date_cards = "\n".join(
-        f"""  <div class="date" data-date="{d}"><b>{dd(d)}</b><span><strong>{DOW_FULL[D(d).weekday()]}{' · <i class="newg">нова група</i>' if d in e.get("new_groups", []) else ''}</strong>{tspan(s, en)}<em class="dseat" data-seats="{slug}" data-sdate="{d}"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="{slug}" data-date="{d}">Записатися</a></div>"""
+        f"""  <div class="date" data-date="{d}"><b>{dd(d)}</b><span><strong>{DOW_FULL[D(d).weekday()]}{' · <i class="newg">нова група</i>' if d in e.get("new_groups", []) else ''}</strong>{tspan(s, en)}{(' · ' + ' · '.join(x for x in [e["dopts"][d].get("host"), e["dopts"][d].get("price")] if x)) if d in e["dopts"] else ''}<em class="dseat" data-seats="{slug}" data-sdate="{d}"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="{slug}" data-date="{d}">Записатися</a></div>"""
         for d, s, en in e["dates"])
     benefits = "\n".join(f'    <div class="card"><div class="i">{i}</div><b>{E(t)}</b><p>{E(p)}</p></div>' for i, t, p in e["benefits"])
     ticks = "".join(f"<span>{E(t)}</span>" for t in e["ticks"])
@@ -389,9 +404,16 @@ def event_page(slug):
   <p>{E(e['host_bio'])}</p>{link}</div>
 </div></section>
 """
+        for h in e.get("hosts_extra", []):
+            host += f"""<section class="sec host"><div class="wrap">
+  <img class="ph" src="{h['photo']}" width="220" height="260" loading="lazy" alt="{E(h['name'])}">
+  <div><div class="label">Ведуча</div><h2>{E(h['name'])}</h2><div class="role">{E(h['role'])}</div>
+  <p>{E(h['bio'])}</p></div>
+</div></section>
+"""
     price_html = f'<div class="price">{E(price)}<small>{E(e["price_note"] or "уточнимо під час запису")}</small></div>'
     intro = "".join(f"<p>{E(p)}</p>" for p in e["intro"])
-    return head(f"{e['title']} — Метаморфоза", desc, e["poster"], "../") + nav("ev", f'data-reg="{slug}"') + f"""
+    return head(f"{e['title']} — Метаморфоза", desc, e["poster"] or e.get("og"), "../") + nav("ev", f'data-reg="{slug}"') + f"""
 <section class="hero"><div class="wrap">
  <div>
   <a class="crumb" href="../podii/">← Календар подій · грудень</a>
@@ -473,7 +495,7 @@ def calendar_page():
         e = EVENTS[k]; wd = DOW_FULL[D(d).weekday()]
         rows += f"""  <div class="row" data-date="{d}" data-reg="" data-title="{E(e['title'])}" data-when="{wd}, {tspan(s, en)}" style="--ec:{e['color']}">
     <div class="d">{dd(d)}</div><div class="w"><b>{wd}</b>{tspan(s, en)}</div>
-    <div class="ti"><a href="../{k}/"><span class="bar"></span>{E(e['title'])}</a><small>{'<b class="newg">нова група</b> · ' if d in e.get("new_groups", []) else ''}{E(e['kind'])} · {E(e['price'] or 'ціна в директі')}</small></div>
+    <div class="ti"><a href="../{k}/"><span class="bar"></span>{E(e['title'])}</a><small>{'<b class="newg">нова група</b> · ' if d in e.get("new_groups", []) else ''}{E(e['kind'])} · {E(e['dopts'].get(d, {}).get('price') or e['price'] or 'ціна в директі')}{(' · веде ' + E(e['dopts'][d]['host'])) if e['dopts'].get(d, {}).get('host') else ''}</small></div>
     <div class="s">🔥 <span data-seats="{k}" data-sdate="{d}">{seats_text(e)}</span></div>
     <a class="btn btn-red btn-sm" href="#" data-reg="{k}" data-date="{d}">Записатися</a>
   </div>
@@ -491,19 +513,30 @@ def calendar_page():
         progs += f"""  <a class="prog" href="../{k}/" style="--ec:{e['color']}"><div class="top"><small>{E(e['kind'])}</small><b>{E(e['title'])}</b></div>
     <div class="bd"><span>{E(e['sub'])}</span><span class="m">{ds} · {e['time']}</span><span>{E(e['price'] or 'Ціна в директі')} · 🔥 <span data-seats="{k}">{seats_text(e)}</span></span><span class="go">Детальніше →</span></div></a>
 """
-    desc = "Календар подій психологічного простору «Метаморфоза» на грудень: групи підтримки, арт-терапія, карта бажань на 2027 і підсумки року. Швидкий запис онлайн."
-    return head("Календар подій · грудень — Метаморфоза", desc, "calendar-december", "../") + nav("cal", 'data-reg=""') + f"""
+    progs_block = (f"""<section class="sec alt"><div class="wrap">
+  <div class="label">Програми</div><h2 class="t">Оберіть <em>свою</em> подію</h2>
+  <div class="progs">
+{progs}  </div>
+</div></section>
+""" if len(ORDER) > 1 else f"""<section class="sec alt"><div class="wrap final" style="text-align:center">
+  <div class="label" style="justify-content:center">Детальніше</div><h2 class="t">Що буде на <em>зустрічі</em></h2>
+  <p>Психологічні практики, метафоричні карти, колаж і ваша карта бажань, яку заберете додому.</p>
+  <a class="btn btn-red" href="../{ORDER[0]}/">Програма й ведучі</a>
+</div></section>
+""")
+    desc = "Створення карти бажань на 2027 у просторі «Метаморфоза»: 20 грудня о 12:00 і 16:00, 26 грудня о 12:00. Запис онлайн."
+    return head("Карта бажань 2027 · грудень — Метаморфоза", desc, "event-wishmap-2027", "../") + nav("cal", 'data-reg=""') + f"""
 <section class="hero"><div class="wrap">
  <div>
   <span class="crumb">Календар подій · грудень 2026</span>
   <div class="kicker">психологічний простір «Метаморфоза»</div>
-  <h1>Події <em>грудня</em></h1>
+  <h1>Створення <em>карти бажань</em> на 2027</h1>
   <div class="sub">Затишний кінець року разом</div>
-  <p class="lead">Камерні групи з психологами: підтримка, арт-терапія і новорічні зустрічі. Оберіть подію і забронюйте місце за 30 секунд.</p>
-  <div class="facts"><span>📍 {ADDR} · {METRO}</span><span>💳 від 700 грн</span><span>👥 Камерні групи</span></div>
+  <p class="lead">Новорічна зустріч з психологом: зрозуміти, чого ви насправді хочете, і скласти план, як це здійснити. Оберіть групу і забронюйте місце за 30 секунд.</p>
+  <div class="facts"><span>📅 20.12 · 12:00 і 16:00</span><span>✨ 26.12 · 12:00 — нова група</span><span>📍 {ADDR} · {METRO}</span><span>💳 від 700 грн</span></div>
   <div class="next" id="next-box" hidden><b></b><span><strong></strong><em style="font-style:normal"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="">Записатися</a></div>
  </div>
- <div class="poster"><img src="../assets/img/calendar-december-720.webp" width="720" height="900" fetchpriority="high" alt="Календар подій «Метаморфози» на грудень"></div>
+ {poster_block(EVENTS[ORDER[0]], ORDER[0]) if len(ORDER) == 1 else '<div class="poster"><img src="../assets/img/calendar-december-720.webp" width="720" height="900" fetchpriority="high" alt="Календар подій «Метаморфози»"></div>'}
 </div></section>
 
 <section class="sec"><div class="wrap">
@@ -514,12 +547,7 @@ def calendar_page():
   <p class="hol-note">{E(HOLIDAY_NOTE)}</p>
 </div></section>
 
-<section class="sec alt"><div class="wrap">
-  <div class="label">Програми</div><h2 class="t">Оберіть <em>свою</em> подію</h2>
-  <div class="progs">
-{progs}  </div>
-</div></section>
-
+{progs_block}
 {footer()}
 <div class="sticky"><div class="p">від 700 грн<small>Місць небагато</small></div><a class="btn btn-red" href="#" data-reg="">Записатися</a></div>
 {modal(True, "podii")}</body>
