@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>CRM — Психологічний простір</title>
+<meta name="claude:search" content="CRM для приватної практики психолога: клієнти, заявки, розклад сесій, нотатки, пакети, оплати й фінанси. Теплі пісочні кольори, бічне меню, картки й тижневий календар. Дані зберігаються в браузері.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
@@ -171,6 +172,7 @@ h1{font-family:var(--serif);font-weight:400;font-size:34px;line-height:1.1}
 </div>
 <nav class="mobnav" id="mobnav"></nav>
 <div id="modalRoot"></div>
+<div id="askRoot"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -247,6 +249,19 @@ const pill = (t,c) => `<span class="pill ${c||''}">${esc(t)}</span>`;
 const plural = (n,a,b,c) => { const m10=n%10,m100=n%100; return n+' '+(m10===1&&m100!==11?a:(m10>=2&&m10<=4&&(m100<10||m100>=20)?b:c)); };
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2200); }
 
+function ask(msg,o={}){
+  return new Promise(res=>{
+    const r=$('#askRoot');
+    r.innerHTML=`<div class="ov" style="z-index:150;align-items:center"><div class="modal" style="max-width:420px"><p style="font-size:16px;margin-bottom:14px">${esc(msg)}</p>${o.word?'<input class="inp" id="askIn" style="width:100%" autocomplete="off">':''}<div class="actions"><span class="sp"></span><button class="btn ghost" id="askNo">Скасувати</button><button class="btn" id="askYes">${o.word?'Підтвердити':'Так'}</button></div></div></div>`;
+    const done=v=>{ r.innerHTML=''; document.removeEventListener('keydown',kd,true); res(v); };
+    const yes=()=>{ if(o.word && $('#askIn').value.trim()!==o.word) return toast('Слово не збігається'); done(true); };
+    const kd=e=>{ if(e.key==='Escape'){e.stopPropagation();done(false);} if(e.key==='Enter'){e.preventDefault();yes();} };
+    document.addEventListener('keydown',kd,true);
+    $('#askNo').onclick=e=>{e.stopPropagation();done(false);}; $('#askYes').onclick=e=>{e.stopPropagation();yes();};
+    ($('#askIn')||$('#askYes')).focus();
+  });
+}
+
 /* ---------------- domain logic ---------------- */
 function pkgUsed(p){ return db.sessions.filter(s=>s.packageId===p.id && (s.status==='done'||s.status==='noshow')).length; }
 function pkgPlanned(p){ return db.sessions.filter(s=>s.packageId===p.id && s.status==='plan').length; }
@@ -322,6 +337,7 @@ VIEWS_R.dash = () => {
   return `
   <div class="top"><div><h1>${hi}, Анастасіє</h1><div class="muted">${fmtDateW(t)}</div></div><div class="sp"></div>
     <button class="btn ghost" data-act="newClient">+ Клієнт</button><button class="btn" data-act="newSession">+ Сесія</button></div>
+  ${db.clients.length?'':`<div class="card" style="margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--warnbg);border-color:var(--c4)"><div class="grow" style="flex:1;min-width:220px"><b style="font-weight:500">CRM поки порожня.</b> Додайте першого клієнта або завантажте приклад, щоб подивитися, як усе працює.</div><button class="btn ghost" data-act="newClient">+ Клієнт</button><button class="btn" data-act="demo">Показати на прикладі</button></div>`}
   <div class="grid g4" style="margin-bottom:18px">
     <div class="card stat"><div class="lbl">Сесій сьогодні</div><div class="val">${todayS.length}</div><div class="hint">${upcoming.length} на найближчий тиждень</div></div>
     <div class="card stat"><div class="lbl">Дохід за ${MONTHS_N[+m.slice(5)-1].toLowerCase()}</div><div class="val">${money(inc)}</div><div class="hint">чистий: ${money(inc-exp)}</div></div>
@@ -454,7 +470,7 @@ VIEWS_R.settings = () => {
     </div>
     <div class="card"><h3>Резервні копії</h3>
       <p class="muted" style="margin-bottom:12px">Усі дані зберігаються лише в цьому браузері. Якщо очистити браузер або змінити пристрій — дані зникнуть. Робіть копію щотижня й зберігайте файл у надійному місці (наприклад, на Google Drive).</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="backup">⤓ Завантажити копію</button><label class="btn ghost" style="cursor:pointer">⤒ Відновити з копії<input type="file" accept=".json" id="restoreFile" hidden></label></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="backup">⤓ Завантажити копію</button><button class="btn ghost" data-act="copyBackup">Скопіювати як текст</button><label class="btn ghost" style="cursor:pointer">⤒ Відновити з копії<input type="file" accept=".json" id="restoreFile" hidden></label></div>
     </div>
     <div class="card"><h3>Демо та очищення</h3>
       <p class="muted" style="margin-bottom:12px">Додати приклад даних, щоб подивитися, як усе працює, або повністю очистити CRM.</p>
@@ -609,8 +625,8 @@ const A = {
     if(pendingSession){ const p=pendingSession; pendingSession=null; render(); return sessionForm(null,Object.assign(p,{clientId:id})); }
     closeModal(); render(); if(returnTo||!el.dataset.id){ returnTo=null; cardTab='info'; clientCard(id); }
   },
-  delClient(el){
-    const id=el.dataset.id; if(!confirm(`Видалити клієнта «${cname(id)}» разом з усіма сесіями, пакетами та нотатками?`)) return;
+  async delClient(el){
+    const id=el.dataset.id; if(!await ask(`Видалити клієнта «${cname(id)}» разом з усіма сесіями, пакетами та нотатками?`)) return;
     db.clients=db.clients.filter(c=>c.id!==id); db.sessions=db.sessions.filter(s=>s.clientId!==id); db.packages=db.packages.filter(p=>p.clientId!==id);
     db.sales.forEach(s=>{ if(s.clientId===id){ s.buyer=s.buyer||'(видалений клієнт)'; s.clientId=''; } });
     save(); returnTo=null; closeModal(); render(); toast('Видалено');
@@ -627,7 +643,7 @@ const A = {
     if(c && c.status==='booked' && f.status==='done') c.status='active';
     save(); toast('Сесію збережено'); closeModal(); render(); if(returnTo){const r=returnTo;returnTo=null;clientCard(r);}
   },
-  delSession(el){ if(!confirm('Видалити сесію?')) return; db.sessions=db.sessions.filter(s=>s.id!==el.dataset.id); save(); closeModal(); render(); toast('Видалено'); },
+  async delSession(el){ if(!await ask('Видалити сесію?')) return; db.sessions=db.sessions.filter(s=>s.id!==el.dataset.id); save(); closeModal(); render(); toast('Видалено'); },
   markDone(el){ const s=db.sessions.find(x=>x.id===el.dataset.id); s.status='done'; const c=client(s.clientId); if(c&&c.status!=='active') c.status='active'; save(); render(); toast('Позначено як проведену'); },
   newPackage(el){ returnTo=el.dataset.client; packageForm(null,el.dataset.client); },
   editPackage(el){ const p=db.packages.find(x=>x.id===el.dataset.id); returnTo=p.clientId; packageForm(el.dataset.id); },
@@ -637,7 +653,7 @@ const A = {
     const c=client(el.dataset.client); if(c&&c.status!=='active') c.status='active';
     save(); toast('Пакет збережено'); cardTab='packages'; A.close(); render(); if(!$('#modalRoot').innerHTML) clientCard(el.dataset.client);
   },
-  delPackage(el){ if(!confirm('Видалити пакет? Сесії лишаться, але стануть разовими.')) return; db.sessions.forEach(s=>{if(s.packageId===el.dataset.id) s.packageId='';}); db.packages=db.packages.filter(p=>p.id!==el.dataset.id); save(); A.close(); render(); },
+  async delPackage(el){ if(!await ask('Видалити пакет? Сесії лишаться, але стануть разовими.')) return; db.sessions.forEach(s=>{if(s.packageId===el.dataset.id) s.packageId='';}); db.packages=db.packages.filter(p=>p.id!==el.dataset.id); save(); A.close(); render(); },
   payPackage(el){ const p=db.packages.find(x=>x.id===el.dataset.id); p.paid=true; p.paidDate=today(); save(); render(); clientCard(p.clientId); toast('Оплату записано'); },
   payAll(el){ const id=el.dataset.id; db.sessions.forEach(s=>{if(s.clientId===id&&sessionDebt(s)){s.paid=true;s.paidDate=today();}}); db.packages.forEach(p=>{if(p.clientId===id&&!p.paid){p.paid=true;p.paidDate=today();}}); save(); render(); clientCard(id); toast('Усе оплачено'); },
   newSale(el){ returnTo=el.dataset.client||null; saleForm(null,el.dataset.client); },
@@ -645,21 +661,21 @@ const A = {
   saveSale(el){ const f=formData(); f.price=+f.price||0; if(!f.clientId&&!f.buyer) return toast('Оберіть клієнта або вкажіть покупця');
     if(el.dataset.id) Object.assign(db.sales.find(s=>s.id===el.dataset.id),f); else db.sales.push(Object.assign({id:uid()},f));
     save(); toast('Збережено'); A.close(); render(); },
-  delSale(el){ if(!confirm('Видалити продаж?')) return; db.sales=db.sales.filter(s=>s.id!==el.dataset.id); save(); A.close(); render(); },
+  async delSale(el){ if(!await ask('Видалити продаж?')) return; db.sales=db.sales.filter(s=>s.id!==el.dataset.id); save(); A.close(); render(); },
   newExpense(){ expenseForm(); }, editExpense(el){ expenseForm(el.dataset.id); },
   saveExpense(el){ const f=formData(); f.amount=+f.amount||0; if(!f.amount) return toast('Вкажіть суму');
     if(el.dataset.id) Object.assign(db.expenses.find(e=>e.id===el.dataset.id),f); else db.expenses.push(Object.assign({id:uid()},f));
     save(); closeModal(); render(); toast('Збережено'); },
-  delExpense(el){ if(!confirm('Видалити витрату?')) return; db.expenses=db.expenses.filter(e=>e.id!==el.dataset.id); save(); closeModal(); render(); },
+  async delExpense(el){ if(!await ask('Видалити витрату?')) return; db.expenses=db.expenses.filter(e=>e.id!==el.dataset.id); save(); closeModal(); render(); },
   moveLead(el){ const c=client(el.dataset.id); c.status=el.dataset.to; save(); render(); },
   cFilter(el){ state.cFilter=el.dataset.f; render(); },
   weekShift(el){ state.week=addDays(state.week,+el.dataset.n); render(); },
   weekToday(){ state.week=monday(today()); render(); },
   setMonth(el){ state.month=el.dataset.m; render(); },
   addTpl(el){ const k=el.dataset.kind; const o={id:uid(),name:'Нова позиція',price:0}; if(k==='services')o.dur=60; if(k==='pkgTpl')o.sessions=4; db[k].push(o); save(); render(); },
-  delTpl(el){ if(!confirm('Видалити позицію? Наявні записи лишаться.')) return; db[el.dataset.kind].splice(+el.dataset.i,1); save(); render(); },
+  async delTpl(el){ if(!await ask('Видалити позицію? Наявні записи лишаться.')) return; db[el.dataset.kind].splice(+el.dataset.i,1); save(); render(); },
   async setPin(){ const v=$('#pinNew').value.trim(); if(!/^\d{4,8}$/.test(v)) return toast('PIN — від 4 до 8 цифр'); db.settings.pin=await hash(v); save(); render(); toast('PIN встановлено'); },
-  clearPin(){ if(!confirm('Прибрати PIN?')) return; db.settings.pin=''; save(); render(); },
+  async clearPin(){ if(!await ask('Прибрати PIN?')) return; db.settings.pin=''; save(); render(); },
   lockNow(){ showLock(); },
   backup(){
     db.lastBackup=Date.now(); save();
@@ -667,14 +683,15 @@ const A = {
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`crm-backup-${today()}.json`; a.click(); URL.revokeObjectURL(a.href);
     renderNav(); toast('Копію завантажено');
   },
+  async copyBackup(){ try{ await navigator.clipboard.writeText(JSON.stringify(db)); db.lastBackup=Date.now(); save(); renderNav(); toast('Копію скопійовано — вставте її в нотатки чи документ'); }catch(e){ toast('Не вдалося скопіювати'); } },
   exportCSV(){
     const rows=[['Імʼя','Статус','Телефон','Telegram','Instagram','Email','Джерело','Дата звернення','Запит','Проведено сесій','Сплачено','Борг']];
     db.clients.forEach(c=>{const s=clientStats(c.id); rows.push([c.name,STATUSES[c.status]?.t,c.phone,c.tg,c.ig,c.email,c.source,c.created,c.request,s.count,s.paid,s.debt]);});
     const csv='﻿'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download=`clients-${today()}.csv`; a.click();
   },
-  demo(){ if(db.clients.length && !confirm('Додати демо-дані до наявних?')) return; addDemo(); save(); render(); toast('Демо-дані додано'); },
-  wipe(){ if(!confirm('Точно видалити ВСІ дані CRM? Це не можна скасувати.')) return; if(prompt('Щоб підтвердити, введіть: ВИДАЛИТИ')!=='ВИДАЛИТИ') return; const pin=db.settings.pin; db=blank(); db.settings.pin=pin; save(); render(); toast('Дані видалено'); },
+  async demo(){ if(db.clients.length && !await ask('Додати демо-дані до наявних?')) return; addDemo(); save(); render(); toast('Демо-дані додано'); },
+  async wipe(){ if(!await ask('Точно видалити ВСІ дані CRM? Це не можна скасувати.')) return; if(!await ask('Останнє підтвердження: введіть слово ВИДАЛИТИ',{word:'ВИДАЛИТИ'})) return; const pin=db.settings.pin; db=blank(); db.settings.pin=pin; save(); render(); toast('Дані видалено'); },
 };
 let pendingSession=null;
 
@@ -692,7 +709,7 @@ document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.set){ const o=db[t.dataset.set][+t.dataset.i]; o[t.dataset.k]= t.type==='number'?(+t.value||0):t.value; save(); toast('Збережено'); }
   if(t.id==='restoreFile' && t.files[0]){
-    const r=new FileReader(); r.onload=()=>{ try{ const d=JSON.parse(r.result); if(!Array.isArray(d.clients)) throw 0; if(!confirm(`Відновити копію? Поточні дані буде замінено (${plural(d.clients.length,'клієнт','клієнти','клієнтів')} у копії).`)) return; db=Object.assign(blank(),d); save(); render(); toast('Дані відновлено'); }catch(err){ alert('Файл не схожий на резервну копію CRM.'); } };
+    const r=new FileReader(); r.onload=async()=>{ try{ const d=JSON.parse(r.result); if(!Array.isArray(d.clients)) throw 0; if(!await ask(`Відновити копію? Поточні дані буде замінено (${plural(d.clients.length,'клієнт','клієнти','клієнтів')} у копії).`)) return; db=Object.assign(blank(),d); save(); render(); toast('Дані відновлено'); }catch(err){ toast('Файл не схожий на резервну копію CRM'); } };
     r.readAsText(t.files[0]);
   }
 });
