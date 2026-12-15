@@ -1,4 +1,5 @@
 :root{
+  color-scheme:only light; /* завжди світлий сайт, навіть коли телефон у темній темі */
   --pine:#23402F;--pine2:#2F5440;--berry:#A3262E;--berryh:#861E25;--gold:#E9C98F;--gold2:#F1D9A8;
   --cream:#FAF7F2;--line:#E7E2E0;--line2:#D9C5BA;--dark:#2C2018;--mid:#6B5A50;--light:#9A8880;--white:#fff;
   --serif:'Cormorant Garamond',Georgia,serif;--sans:'Jost',system-ui,-apple-system,Segoe UI,sans-serif

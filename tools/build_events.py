@@ -255,6 +255,8 @@ def head(title, desc, og_img, prefix):
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="only light">
+<meta name="supported-color-schemes" content="light">
 <title>{E(title)}</title>
 <meta name="description" content="{E(desc)}">
 <meta property="og:type" content="website">
