@@ -32,3 +32,25 @@
   from = "/calendar"
   to = "/podii/"
   status = 301
+
+# події, яких зараз немає на сайті — ведемо на календар подій
+[[redirects]]
+  from = "/rivnovaha/*"
+  to = "/podii/"
+  status = 302
+[[redirects]]
+  from = "/kino/*"
+  to = "/podii/"
+  status = 302
+[[redirects]]
+  from = "/piznannia/*"
+  to = "/podii/"
+  status = 302
+[[redirects]]
+  from = "/moi-opory/*"
+  to = "/podii/"
+  status = 302
+[[redirects]]
+  from = "/pidsumky/*"
+  to = "/podii/"
+  status = 302
