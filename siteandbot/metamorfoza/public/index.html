@@ -275,7 +275,7 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .legend{display:flex;gap:16px;font-size:12px;color:var(--mid);flex-wrap:wrap}
 .legend span{display:flex;align-items:center;gap:6px}
 .av-mode{display:flex;gap:6px;flex-wrap:wrap}
-.slot small{font-size:11px;margin-left:4px;opacity:.85}
+.slot small{font-size:11px;margin-left:4px;opacity:.85;white-space:nowrap;display:inline-block}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
 .day{background:#fff;border-radius:var(--r);padding:14px 10px;min-height:180px}
 .day h5{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--light);font-weight:500;margin-bottom:2px}
@@ -632,7 +632,7 @@ footer{background:#0B240A;color:var(--light);padding:40px 0;font-size:13px}
         <button class="pill on" data-m="all">Усі вікна</button><button class="pill" data-m="offline">🏠 Офлайн</button><button class="pill" data-m="online">💻 Онлайн</button>
       </div>
       <div class="legend">
-        <span>🏠 офлайн у центрі або онлайн</span>
+        <span>🏠/💻 офлайн у центрі або онлайн — на ваш вибір</span>
         <span>💻 лише онлайн</span>
       </div>
     </div>
@@ -1189,7 +1189,7 @@ function renderWeek() {
     const date = new Date(t), d = DAYS[(date.getDay() + 6) % 7];
     return `<div class="day"><h5>${d}</h5><div class="d">${date.getDate()} ${MONTHS[date.getMonth()]}</div>
       ${slots.filter((x) => x.date.getTime() === t).map((x) => x.free
-        ? `<button class="slot free" title="${x.mode === "online" ? "Лише онлайн" : "Офлайн у центрі або онлайн"}" onclick="pickSlot('${s.id}','${d} ${date.getDate()} ${MONTHS[date.getMonth()]}, ${x.time}','${x.mode}')">${x.time}<small>${x.mode === "online" ? "💻" : "🏠"}</small></button>`
+        ? `<button class="slot free" title="${x.mode === "online" ? "Лише онлайн" : "Офлайн у центрі або онлайн"}" onclick="pickSlot('${s.id}','${d} ${date.getDate()} ${MONTHS[date.getMonth()]}, ${x.time}','${x.mode}')">${x.time}<small>${x.mode === "online" ? "💻" : "🏠/💻"}</small></button>`
         : `<span class="slot busy">${x.time}</span>`).join("")}</div>`;
   }).join("");
 }
