@@ -632,7 +632,8 @@ footer{background:#0B240A;color:var(--light);padding:40px 0;font-size:13px}
         <button class="pill on" data-m="all">Усі вікна</button><button class="pill" data-m="offline">🏠 Офлайн</button><button class="pill" data-m="online">💻 Онлайн</button>
       </div>
       <div class="legend">
-        <span>🏠/💻 офлайн у центрі або онлайн — на ваш вибір</span>
+        <span>🏠/💻 офлайн або онлайн — на ваш вибір</span>
+        <span>🏠 лише офлайн у центрі</span>
         <span>💻 лише онлайн</span>
       </div>
     </div>
@@ -905,11 +906,14 @@ const dur = (p) => p.duration ? ` · ${esc(p.duration)}` : "";
 // розклад із Google Таблиці: [{ name, date: Date, time: "10:00", free: true }]
 let SCHEDULE = null;
 let avMode = "all"; // фільтр вікон на сайті: all | offline | online
-// формат вікна: з адмінки (offline — у центрі й онлайн, online — лише онлайн); старі вікна — за форматом фахівця
+// формат вікна з адмінки: both — офлайн або онлайн, inperson — лише офлайн, online — лише онлайн; старі вікна — за форматом фахівця
+const MODE_IC = { both: "🏠/💻", inperson: "🏠", online: "💻" };
+const MODE_TITLE = { both: "Офлайн у центрі або онлайн — на ваш вибір", inperson: "Лише офлайн у центрі", online: "Лише онлайн" };
 function slotMode(x) {
-  if (x.mode === "online" || x.mode === "offline") return x.mode;
+  if (x.mode === "online" || x.mode === "inperson" || x.mode === "both") return x.mode;
+  if (x.mode === "offline") return "both";
   const sp = SPECIALISTS.find((s) => s.id === x.specialistId);
-  return sp && !sp.formats.some((f) => /офлайн/i.test(f)) ? "online" : "offline";
+  return sp && !sp.formats.some((f) => /офлайн/i.test(f)) ? "online" : "both";
 } // null — ще завантажується, [] — немає даних або помилка
 const norm = (t) => String(t || "").trim().toLowerCase().replace(/\s+/g, " ");
 const slotsOf = (sp) => {
@@ -1174,10 +1178,12 @@ function renderWeek() {
   }
   if (SCHEDULE === null) { $("#week").innerHTML = `<div class="week-empty">Завантажуємо розклад…</div>`; return; }
   const all = slotsOf(s);
-  // офлайн-вікно доступне й онлайн; «лише онлайн» не показуємо, якщо клієнт шукає офлайн
-  const slots = avMode === "offline" ? all.filter((x) => x.mode !== "online") : all;
+  // фільтр: «Офлайн» — вікна 🏠 і 🏠/💻, «Онлайн» — вікна 💻 і 🏠/💻
+  const slots = avMode === "offline" ? all.filter((x) => x.mode !== "online") : avMode === "online" ? all.filter((x) => x.mode !== "inperson") : all;
   if (all.length && !slots.length) {
-    $("#week").innerHTML = empty(`<b>${esc(s.name)}</b> — зараз лише онлайн-вікна. Оберіть «Онлайн» або «Усі вікна», чи залиште заявку — підберемо час у центрі.`, "Залишити заявку");
+    $("#week").innerHTML = empty(avMode === "offline"
+      ? `<b>${esc(s.name)}</b> — зараз лише онлайн-вікна. Оберіть «Онлайн» або «Усі вікна», чи залиште заявку — підберемо час у центрі.`
+      : `<b>${esc(s.name)}</b> — зараз лише офлайн-вікна у центрі. Оберіть «Офлайн» або «Усі вікна», чи залиште заявку — підберемо онлайн-час.`, "Залишити заявку");
     return;
   }
   if (!slots.length) {
@@ -1189,7 +1195,7 @@ function renderWeek() {
     const date = new Date(t), d = DAYS[(date.getDay() + 6) % 7];
     return `<div class="day"><h5>${d}</h5><div class="d">${date.getDate()} ${MONTHS[date.getMonth()]}</div>
       ${slots.filter((x) => x.date.getTime() === t).map((x) => x.free
-        ? `<button class="slot free" title="${x.mode === "online" ? "Лише онлайн" : "Офлайн у центрі або онлайн"}" onclick="pickSlot('${s.id}','${d} ${date.getDate()} ${MONTHS[date.getMonth()]}, ${x.time}','${x.mode}')">${x.time}<small>${x.mode === "online" ? "💻" : "🏠/💻"}</small></button>`
+        ? `<button class="slot free" title="${MODE_TITLE[x.mode]}" onclick="pickSlot('${s.id}','${d} ${date.getDate()} ${MONTHS[date.getMonth()]}, ${x.time}','${x.mode}')">${x.time}<small>${MODE_IC[x.mode]}</small></button>`
         : `<span class="slot busy">${x.time}</span>`).join("")}</div>`;
   }).join("");
 }
@@ -1255,12 +1261,13 @@ function bookSpec(id, time) {
   if (time) $("#fTime").value = time;
   $("#booking").scrollIntoView();
 }
-// формат обраного вікна → у форму запису: офлайн-вікно — як обрав клієнт (за замовчуванням офлайн), онлайн-вікно — онлайн
+// формат обраного вікна → у форму запису: 💻 — онлайн, 🏠 — офлайн, 🏠/💻 — як обрав клієнт у фільтрі (інакше «офлайн або онлайн»)
 function pickSlot(id, time, mode) {
-  const online = mode === "online" || avMode === "online";
-  bookSpec(id, time + (online ? " (онлайн)" : avMode === "offline" ? " (офлайн)" : ""));
+  const online = mode === "online" || (mode === "both" && avMode === "online");
+  const offline = mode === "inperson" || (mode === "both" && avMode === "offline");
+  bookSpec(id, time + (online ? " (онлайн)" : offline ? " (офлайн)" : " (офлайн або онлайн)"));
   const sel = $("#bookForm").format;
-  if (sel) sel.value = online ? "Онлайн" : avMode === "offline" ? "Офлайн у просторі" : sel.value;
+  if (sel) sel.value = online ? "Онлайн" : offline ? "Офлайн у просторі" : "Не важливо"; // 🏠/💻 без фільтра — клієнт уточнить з адміністратором
 }
 function bookFirst() { showTab("bookForm"); $("#fSpec").value = ""; fillServices(); $("#booking").scrollIntoView(); }
 function bookEvent(i) {

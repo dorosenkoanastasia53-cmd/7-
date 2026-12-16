@@ -256,6 +256,9 @@ function render() {
 }
 
 // ---------- 1. Вільні години (бачить сайт)
+// формат вікна: [значок, опис, наступний формат при натисканні на значок]
+const SLOT_MODES = { both: ["🏠/💻", "Офлайн або онлайн (клієнт обирає)", "inperson"], inperson: ["🏠", "Лише офлайн у центрі", "online"], online: ["💻", "Лише онлайн", "both"] };
+const admMode = (m) => (m === "online" || m === "inperson" ? m : "both"); // старі "offline" і порожні = офлайн або онлайн
 async function renderSlots() {
   const v = $("#view");
   if (isAdmin() && !state.spec) state.spec = cfg.specialists[0].id;
@@ -263,11 +266,11 @@ async function renderSlots() {
     <div class="card"><h3>Додати вільні вікна</h3>
       <div class="grid2">
         <label>Дата<input type="date" id="sDate" value="${state.week > TODAY ? state.week : TODAY}"></label>
-        <label>Формат вікна<select id="sMode"><option value="offline" ${state.slotMode === "online" ? "" : "selected"}>🏠 Офлайн у центрі (можна й онлайн)</option><option value="online" ${state.slotMode === "online" ? "selected" : ""}>💻 Лише онлайн</option></select></label>
+        <label>Формат вікна<select id="sMode">${[["both", "🏠/💻 Офлайн або онлайн (клієнт обирає)"], ["inperson", "🏠 Лише офлайн у центрі"], ["online", "💻 Лише онлайн"]].map(([v, t]) => `<option value="${v}" ${(state.slotMode || "both") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label>Повторити<select id="sRepeat"><option value="0">Лише цей день</option><option value="4">Щотижня, 4 тижні</option><option value="8">Щотижня, 8 тижнів</option></select></label>
         <div class="full"><div class="muted" style="margin-bottom:6px">Оберіть час (можна кілька):</div><div class="chips" id="sTimes">${TIMES.map((t) => `<button class="chip" data-t="${t}">${t}</button>`).join("")}</div></div>
       </div>
-      <div class="row" style="margin-top:12px"><button class="btn" id="sAdd">Додати</button><span class="muted">Зелені вікна одразу видно на сайті. 🏠 — офлайн у центрі (клієнт може обрати й онлайн), 💻 — лише онлайн; натисніть на значок, щоб змінити. Коли клієнт записався — натисніть на час, щоб позначити «зайнято».</span></div>
+      <div class="row" style="margin-top:12px"><button class="btn" id="sAdd">Додати</button><span class="muted">Зелені вікна одразу видно на сайті. 🏠/💻 — офлайн або онлайн (клієнт обирає), 🏠 — лише офлайн, 💻 — лише онлайн; натисніть на значок, щоб змінити. Коли клієнт записався — натисніть на час, щоб позначити «зайнято».</span></div>
       <div id="sMsg"></div>
     </div>
     <div class="week" id="sWeek"><div class="muted">Завантаження…</div></div>`;
@@ -287,13 +290,13 @@ async function renderSlots() {
       const date = addDays(state.week, i), d = parse(date);
       const list = slots.filter((s) => s.date === date).sort((a, b) => a.time.localeCompare(b.time));
       return `<div class="day ${date === TODAY ? "today" : ""}"><h4>${dn}</h4><div class="d">${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}</div>
-        ${list.map((s) => `<div class="slot ${s.status}"><span data-mode="${s.id}" data-m="${s.mode === "online" ? "online" : "offline"}" title="${s.mode === "online" ? "Лише онлайн — натисніть, щоб зробити офлайн" : "Офлайн (і онлайн) — натисніть, щоб зробити лише онлайн"}" style="cursor:pointer">${s.mode === "online" ? "💻" : "🏠"}</span> <span data-toggle="${s.id}" data-st="${s.status}" style="cursor:pointer">${s.time} · ${s.status === "free" ? "вільно" : "зайнято"}</span><button title="Видалити" data-del="${s.id}">×</button></div>`).join("") || `<div class="muted">—</div>`}</div>`;
+        ${list.map((s) => `<div class="slot ${s.status}">${((m) => `<span data-mode="${s.id}" data-m="${m}" title="${SLOT_MODES[m][1]} — натисніть, щоб змінити" style="cursor:pointer;white-space:nowrap">${SLOT_MODES[m][0]}</span>`)(admMode(s.mode))} <span data-toggle="${s.id}" data-st="${s.status}" style="cursor:pointer">${s.time} · ${s.status === "free" ? "вільно" : "зайнято"}</span><button title="Видалити" data-del="${s.id}">×</button></div>`).join("") || `<div class="muted">—</div>`}</div>`;
     }).join("");
   }
   $("#sWeek").addEventListener("click", async (e) => {
     const t = e.target.closest("[data-toggle]"), d = e.target.closest("[data-del]"), m = e.target.closest("[data-mode]");
     try {
-      if (m) { await api("slot-update", { id: m.dataset.mode, mode: m.dataset.m === "online" ? "offline" : "online" }); return loadWeek(); }
+      if (m) { await api("slot-update", { id: m.dataset.mode, mode: SLOT_MODES[m.dataset.m][2] }); return loadWeek(); }
       if (t) await api("slot-update", { id: t.dataset.toggle, status: t.dataset.st === "free" ? "booked" : "free" });
       if (d && confirm("Видалити це вікно?")) await api("slot-delete", { id: d.dataset.del });
       if (t || d) loadWeek();

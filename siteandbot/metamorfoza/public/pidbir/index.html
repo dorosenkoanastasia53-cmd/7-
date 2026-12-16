@@ -128,7 +128,7 @@ window.QUIZ_HOOKS = {
   openQuiz();
   try {
     const j = await (await fetch(SCHEDULE_URL)).json();
-    SCHEDULE = (j.slots || []).map((x) => { const [y, m, d] = x.date.split("-").map(Number); const sp = byId(x.specialistId); const mode = x.mode === "online" || x.mode === "offline" ? x.mode : sp && !sp.formats.some((f) => /офлайн/i.test(f)) ? "online" : "offline"; return { id: x.specialistId, name: x.name, date: new Date(y, m - 1, d), time: x.time, free: true, mode }; });
+    SCHEDULE = (j.slots || []).map((x) => { const [y, m, d] = x.date.split("-").map(Number); const sp = byId(x.specialistId); const mode = ["online", "inperson", "both"].includes(x.mode) ? x.mode : x.mode === "offline" ? "both" : sp && !sp.formats.some((f) => /офлайн/i.test(f)) ? "online" : "both"; return { id: x.specialistId, name: x.name, date: new Date(y, m - 1, d), time: x.time, free: true, mode }; });
   } catch { SCHEDULE = []; }
 })();
 </script>

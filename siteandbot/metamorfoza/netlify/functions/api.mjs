@@ -116,6 +116,9 @@ const SERVICES = { diag: "Діагностична сесія", consult: "Кон
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const fail = (status, error) => json({ ok: false, error }, status);
 const uid = () => crypto.randomBytes(8).toString("hex");
+// формат вікна: "both" — офлайн у центрі або онлайн (клієнт обирає), "inperson" — лише офлайн, "online" — лише онлайн.
+// Старі вікна з "offline" означали «офлайн або онлайн» → both; без mode — сайт визначає за форматом фахівця
+const slotMode = (m) => (m === "online" || m === "inperson" ? m : m === "both" || m === "offline" ? "both" : "");
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
 const isTime = (s) => /^\d{2}:\d{2}$/.test(s || "");
 const str = (v, max = 200) => String(v ?? "").trim().slice(0, max);
@@ -211,8 +214,7 @@ async function handle(req) {
   // ----- публічне: вільні вікна для сайту (без жодних даних клієнтів)
   if (a === "public") {
     const slots = ((await db.get("slots")) || []).filter((s) => s.status === "free" && s.date >= today());
-    // mode: "offline" — у центрі (і так само можна онлайн), "online" — лише онлайн; старі вікна без mode — сайт визначає за форматом фахівця
-    return json({ ok: true, slots: slots.map((s) => ({ name: specName(s.specialistId), specialistId: s.specialistId, date: s.date, time: s.time, mode: s.mode || "" })) });
+    return json({ ok: true, slots: slots.map((s) => ({ name: specName(s.specialistId), specialistId: s.specialistId, date: s.date, time: s.time, mode: slotMode(s.mode) })) });
   }
 
   // ----- статистика відвідувань (анонімно: без IP, без ідентифікаторів — лише лічильники за днями)
@@ -335,7 +337,7 @@ async function handle(req) {
     const times = [].concat(body.times || body.time || []).filter(isTime);
     if (!dates.length || !times.length) return fail(400, "Вкажіть дату і час");
     const all = (await db.get("slots")) || [];
-    const mode = body.mode === "online" ? "online" : "offline"; // офлайн-вікно автоматично доступне й онлайн
+    const mode = slotMode(body.mode) || "both";
     let added = 0;
     for (const date of dates) for (const time of times) {
       if (all.some((s) => s.specialistId === spec && s.date === date && s.time === time)) continue;
@@ -352,7 +354,7 @@ async function handle(req) {
     if (a === "slot-delete") all.splice(i, 1);
     else {
       if (body.status !== undefined) all[i].status = body.status === "booked" ? "booked" : "free";
-      if (body.mode !== undefined) all[i].mode = body.mode === "online" ? "online" : "offline";
+      if (body.mode !== undefined) all[i].mode = slotMode(body.mode) || "both";
     }
     await db.set("slots", all);
     return json({ ok: true });
