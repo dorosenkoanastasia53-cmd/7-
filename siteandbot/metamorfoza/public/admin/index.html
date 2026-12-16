@@ -263,10 +263,11 @@ async function renderSlots() {
     <div class="card"><h3>Додати вільні вікна</h3>
       <div class="grid2">
         <label>Дата<input type="date" id="sDate" value="${state.week > TODAY ? state.week : TODAY}"></label>
+        <label>Формат вікна<select id="sMode"><option value="offline" ${state.slotMode === "online" ? "" : "selected"}>🏠 Офлайн у центрі (можна й онлайн)</option><option value="online" ${state.slotMode === "online" ? "selected" : ""}>💻 Лише онлайн</option></select></label>
         <label>Повторити<select id="sRepeat"><option value="0">Лише цей день</option><option value="4">Щотижня, 4 тижні</option><option value="8">Щотижня, 8 тижнів</option></select></label>
         <div class="full"><div class="muted" style="margin-bottom:6px">Оберіть час (можна кілька):</div><div class="chips" id="sTimes">${TIMES.map((t) => `<button class="chip" data-t="${t}">${t}</button>`).join("")}</div></div>
       </div>
-      <div class="row" style="margin-top:12px"><button class="btn" id="sAdd">Додати</button><span class="muted">Зелені вікна одразу видно на сайті. Коли клієнт записався — натисніть на вікно, щоб позначити «зайнято».</span></div>
+      <div class="row" style="margin-top:12px"><button class="btn" id="sAdd">Додати</button><span class="muted">Зелені вікна одразу видно на сайті. 🏠 — офлайн у центрі (клієнт може обрати й онлайн), 💻 — лише онлайн; натисніть на значок, щоб змінити. Коли клієнт записався — натисніть на час, щоб позначити «зайнято».</span></div>
       <div id="sMsg"></div>
     </div>
     <div class="week" id="sWeek"><div class="muted">Завантаження…</div></div>`;
@@ -276,7 +277,8 @@ async function renderSlots() {
     const times = [...document.querySelectorAll("#sTimes .chip.on")].map((c) => c.dataset.t);
     const d0 = $("#sDate").value, rep = +$("#sRepeat").value;
     const dates = [d0, ...Array.from({ length: rep ? rep - 1 : 0 }, (_, i) => addDays(d0, 7 * (i + 1)))];
-    try { const j = await api("slot-add", { dates, times, specialistId: specParam() }); toast($("#sMsg"), `Додано вікон: ${j.added}`, true); loadWeek(); }
+    state.slotMode = $("#sMode").value;
+    try { const j = await api("slot-add", { dates, times, specialistId: specParam(), mode: $("#sMode").value }); toast($("#sMsg"), `Додано вікон: ${j.added}`, true); loadWeek(); }
     catch (err) { toast($("#sMsg"), err.message); }
   });
   async function loadWeek() {
@@ -285,12 +287,13 @@ async function renderSlots() {
       const date = addDays(state.week, i), d = parse(date);
       const list = slots.filter((s) => s.date === date).sort((a, b) => a.time.localeCompare(b.time));
       return `<div class="day ${date === TODAY ? "today" : ""}"><h4>${dn}</h4><div class="d">${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}</div>
-        ${list.map((s) => `<div class="slot ${s.status}"><span data-toggle="${s.id}" data-st="${s.status}" style="cursor:pointer">${s.time} · ${s.status === "free" ? "вільно" : "зайнято"}</span><button title="Видалити" data-del="${s.id}">×</button></div>`).join("") || `<div class="muted">—</div>`}</div>`;
+        ${list.map((s) => `<div class="slot ${s.status}"><span data-mode="${s.id}" data-m="${s.mode === "online" ? "online" : "offline"}" title="${s.mode === "online" ? "Лише онлайн — натисніть, щоб зробити офлайн" : "Офлайн (і онлайн) — натисніть, щоб зробити лише онлайн"}" style="cursor:pointer">${s.mode === "online" ? "💻" : "🏠"}</span> <span data-toggle="${s.id}" data-st="${s.status}" style="cursor:pointer">${s.time} · ${s.status === "free" ? "вільно" : "зайнято"}</span><button title="Видалити" data-del="${s.id}">×</button></div>`).join("") || `<div class="muted">—</div>`}</div>`;
     }).join("");
   }
   $("#sWeek").addEventListener("click", async (e) => {
-    const t = e.target.closest("[data-toggle]"), d = e.target.closest("[data-del]");
+    const t = e.target.closest("[data-toggle]"), d = e.target.closest("[data-del]"), m = e.target.closest("[data-mode]");
     try {
+      if (m) { await api("slot-update", { id: m.dataset.mode, mode: m.dataset.m === "online" ? "offline" : "online" }); return loadWeek(); }
       if (t) await api("slot-update", { id: t.dataset.toggle, status: t.dataset.st === "free" ? "booked" : "free" });
       if (d && confirm("Видалити це вікно?")) await api("slot-delete", { id: d.dataset.del });
       if (t || d) loadWeek();
@@ -343,6 +346,40 @@ async function renderRooms() {
 }
 
 // ---------- 3. Консультації: календар звітності
+// ---------- Google Календар / .ics: фахівець додає підтверджену зустріч у свій календар (без підключення акаунта)
+const CENTER_ADDR = "Психологічний центр «Метаморфоза», вул. Первомайського, 5А, Київ (м. Кловська)";
+const calStamp = (date, time, plusMin = 0) => {
+  const [y, m, d] = date.split("-").map(Number), [hh, mm] = (time || "00:00").split(":").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d, hh, mm + plusMin));
+  return t.toISOString().slice(0, 16).replace(/[-:]/g, "") + "00"; // місцевий час (без Z) + ctz=Europe/Kyiv
+};
+const allDay = (date, plus = 0) => { const [y, m, d] = date.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + plus)).toISOString().slice(0, 10).replace(/-/g, ""); };
+function calEvent({ title, date, time, minutes = 60, details = "", location = "" }) {
+  return { title, details, location, start: time ? calStamp(date, time) : allDay(date), end: time ? calStamp(date, time, minutes) : allDay(date, 1), timed: !!time };
+}
+function gcalUrl(ev) {
+  const p = new URLSearchParams({ action: "TEMPLATE", text: ev.title, dates: `${ev.start}/${ev.end}`, details: ev.details, location: ev.location, ctz: "Europe/Kyiv" });
+  return "https://calendar.google.com/calendar/render?" + p.toString();
+}
+function downloadIcs(ev) {
+  const e = (s) => String(s || "").replace(/[\\,;]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
+  const dt = (v) => (ev.timed ? `;TZID=Europe/Kyiv:${v}` : `;VALUE=DATE:${v}`);
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Metamorfoza//UA", "BEGIN:VEVENT", `UID:${Date.now()}-${Math.random().toString(36).slice(2)}@metamorfoza`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`, `DTSTART${dt(ev.start)}`, `DTEND${dt(ev.end)}`, `SUMMARY:${e(ev.title)}`, `DESCRIPTION:${e(ev.details)}`, `LOCATION:${e(ev.location)}`,
+    "BEGIN:VALARM", "TRIGGER:-PT1H", "ACTION:DISPLAY", "DESCRIPTION:Нагадування", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" })); a.download = "zustrich.ics"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const calButtons = (ev, big) => `<a class="btn ${big ? "" : "out sm"}" href="${esc(gcalUrl(ev))}" target="_blank" rel="noopener" title="Додати в Google Календар">📅 ${big ? "Додати в Google Календар" : "Google"}</a>`
+  + `<button class="btn out ${big ? "" : "sm"}" data-ics='${esc(JSON.stringify(ev))}' onclick="downloadIcs(JSON.parse(this.dataset.ics))" title="Файл для Apple / Outlook">${big ? "📥 Apple / Outlook (.ics)" : ".ics"}</button>`;
+function sessionEvent(s, spec) {
+  const online = s.format === "online";
+  return calEvent({ title: `${online ? "💻" : "🏠"} ${cfg.services[s.service] || "Консультація"}: ${s.client}`, date: s.date, time: s.time, minutes: 60,
+    location: online ? "Онлайн" : CENTER_ADDR,
+    details: [`Клієнт: ${s.client}`, s.contact ? `Контакт: ${s.contact}` : "", `Формат: ${online ? "онлайн" : "офлайн у центрі"}`, `Фахівець: ${specName(spec || s.specialistId)}`, "Записано в кабінеті «Метаморфози»"].filter(Boolean).join("\n") });
+}
+
 async function renderSessions() {
   const v = $("#view");
   v.innerHTML = `<div class="bar"><h2>Консультації</h2>${specSelect(true)}${monthNav()}</div>
@@ -370,7 +407,7 @@ async function renderSessions() {
     ${dayList.length ? `<table class="list"><tr><th>Час</th><th>Клієнт</th><th>Сума</th><th></th></tr>${dayList.map((s) => `<tr>
       <td>${esc(s.time || "—")}</td><td>${esc(s.client)}<div class="muted">${esc(cfg.services[s.service])}${isAdmin() && !state.spec ? " · " + esc(s.specialistName) : ""}</div></td>
       <td>${money(s.price)}<br><span class="tag ${s.packageId ? "pkg" : s.paid ? "paid" : "unpaid"}">${s.packageId ? "пакет" : s.paid ? "оплачено" : "не оплачено"}</span></td>
-      <td><button class="btn out sm" data-edit="${s.id}">Змінити</button></td></tr>`).join("")}</table>` : `<p class="muted">Консультацій цього дня ще немає.</p>`}
+      <td><div class="row" style="gap:4px"><button class="btn out sm" data-edit="${s.id}">Змінити</button>${calButtons(sessionEvent(s))}</div></td></tr>`).join("")}</table>` : `<p class="muted">Консультацій цього дня ще немає.</p>`}
     <button class="btn" style="margin-top:12px" id="addSess">+ Відмітити консультацію</button>`;
   $("#addSess").addEventListener("click", () => sessionForm(null, packages));
   $("#dayPanel").addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (b) sessionForm(sessions.find((s) => s.id === b.dataset.edit), packages); });
@@ -396,6 +433,7 @@ function sessionForm(s, packages) {
     ${isAdmin() ? `<div class="muted">Фахівець: ${esc(specName(spec))}</div>` : ""}
     <div class="grid2"><label>Дата<input type="date" id="fDate" value="${s ? s.date : state.day}"></label>
     <label>Час<select id="fTime"><option value="">—</option>${TIMES.map((t) => `<option ${s && s.time === t ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
+    <label>Формат<select id="fFormat"><option value="offline">🏠 Офлайн у центрі</option><option value="online" ${s && s.format === "online" ? "selected" : ""}>💻 Онлайн</option></select></label>
     <label>Клієнт (імʼя або позначка)<input id="fClient" value="${esc(s ? s.client : "")}"></label>
     <label>Контакт (необовʼязково)<input id="fContact" value="${esc(s ? s.contact : "")}"></label>
     <label>Послуга<select id="fService">${Object.entries(cfg.services).map(([k, t]) => `<option value="${k}" ${(s ? s.service : "consult") === k ? "selected" : ""}>${t}${k === "diag" ? ` (−${cfg.discount}%)` : ""}</option>`).join("")}</select></label>
@@ -416,8 +454,13 @@ function sessionForm(s, packages) {
     const pay = $("#fPay").value;
     try {
       await api("session-save", { id: s ? s.id : undefined, specialistId: spec, date: $("#fDate").value, time: $("#fTime").value, client: $("#fClient").value, contact: $("#fContact").value,
-        service: $("#fService").value, packageId: $("#fPkg").value, price: $("#fPrice").value, paid: !!pay, payMethod: pay, note: $("#fNote").value });
-      closeModal(); renderSessions();
+        service: $("#fService").value, packageId: $("#fPkg").value, price: $("#fPrice").value, paid: !!pay, payMethod: pay, note: $("#fNote").value, format: $("#fFormat").value });
+      // одразу пропонуємо додати зустріч у календар фахівця
+      const saved = { date: $("#fDate").value, time: $("#fTime").value, client: $("#fClient").value.trim(), contact: $("#fContact").value.trim(), service: $("#fService").value, format: $("#fFormat").value, specialistId: spec };
+      renderSessions();
+      openModal(`<h3>Зустріч збережено ✓</h3><p class="muted">${esc(saved.client)} · ${esc(saved.date.split("-").reverse().join("."))}${saved.time ? " о " + esc(saved.time) : ""} · ${saved.format === "online" ? "онлайн" : "офлайн"}</p>
+        <p>Додайте її у свій календар, щоб не забути:</p><div class="row" style="flex-wrap:wrap">${calButtons(sessionEvent(saved, spec), true)}</div>
+        <div class="row" style="margin-top:14px"><button class="btn out" onclick="closeModal()">Готово</button></div>`);
     } catch (err) { toast($("#fMsg"), err.message); }
   });
   if (s) $("#fDel").addEventListener("click", async () => { if (confirm("Видалити запис про консультацію?")) { try { await api("session-delete", { id: s.id, specialistId: spec }); closeModal(); renderSessions(); } catch (err) { toast($("#fMsg"), err.message); } } });
@@ -507,7 +550,7 @@ async function renderBookings() {
       <table class="list"><tr><th>Дата</th><th>Зайнято</th><th>Вільно</th><th>Усього місць</th><th></th></tr>${dkeys.map((k) => { const x = d.dates[k]; return `<tr${x.past ? ' style="opacity:.5"' : ""}>
         <td><b>${dlab(k)}</b>${x.past ? ' <span class="muted">минула</span>' : ""}</td><td>${x.taken}</td><td><b style="color:${x.left ? "inherit" : "#b3261e"}">${x.left ? x.left : "немає"}</b></td>
         <td><input type="number" min="${x.taken}" max="500" value="${x.seats}" data-seatdate="${k}" style="width:80px"></td>
-        <td><button class="btn sm" data-saveseats="${k}">Зберегти</button></td></tr>`; }).join("")}</table>
+        <td><div class="row" style="gap:4px"><button class="btn sm" data-saveseats="${k}">Зберегти</button>${x.past ? "" : calButtons(calEvent({ title: `🎟 ${(state.events.find((e) => e.slug === state.evSlug) || {}).title || "Подія"} (${x.taken} учасн.)`, date: k.split("@")[0], time: k.split("@")[1] || "12:00", minutes: 150, location: CENTER_ADDR, details: `Записано: ${x.taken} з ${x.seats}. Список учасниць — у кабінеті «Метаморфози» → Записи на події.` }))}</div></td></tr>`; }).join("")}</table>
       <p class="muted" style="margin-top:8px">Сайт не прийме бронювання, якщо на дату не лишилось місць. Менше, ніж уже зайнято, поставити не можна. Скасований запис звільняє місце.</p>
     </div>
     <div class="stat">
@@ -563,7 +606,7 @@ const EVENT_NAMES = {
   booking_click: "«Записатися» (меню / картка фахівця)", choose_specialist: "«Обрати фахівця» на головному екрані", first_session_click: "Перша зустріч −20%",
   specialist_open: "Відкрили картку фахівця", slot_pick: "Обрали вільну годину", event_open: "«Детальніше про зустріч»", event_register: "«Зареєструватися» на подію",
   form_submit_psy: "✅ Заявка до психолога", form_submit_event: "✅ Реєстрація на подію", pay_click: "«Оплатити онлайн»",
-  telegram_click: "Telegram", instagram_click: "Instagram", map_click: "Адреса на карті", rent_click: "«Деталі оренди»", promo_click: "Чорна пʼятниця (банер і кнопки акції)", qr_zapys: "QR / посилання /zapys", qr_podii: "Календар подій /podii", ev_scroll: "Прокрутка", ev_ad: "Реклама (utm)", qr_rivnovaha: "Відкрили сторінку «Точка рівноваги»", event_book_click: "«Забронювати місце» на сторінках груп", event_book: "✅ Бронювання на групи (зі сторінок груп)", page_kino: "Відкрили сторінку «Кіно про мене»", page_piznannia: "Відкрили сторінку «Пізнання себе»", page_rivnovaha: "Відкрили сторінку «Точка рівноваги»", page_karta_bazhan: "Відкрили сторінку «Карта бажань»", page_pidsumky: "Відкрили сторінку «Підсумки року»", quiz_start: "Почали опитування «Підібрати фахівця»", quiz_done: "✅ Пройшли опитування (кого порадило першим)", quiz_all: "Опитування → «Показати всіх фахівців»", quiz_admin: "Опитування → «Звʼязатися з адміністратором»", qr_pidbir: "QR / посилання /pidbir (опитування)", quiz_tg_fallback: "⚠️ Опитування не надіслалось у бот → Telegram вручну", quiz_book: "Опитування → «Записатися» з результату", quiz_contact: "Опитування: залишили номер", quiz_nophone: "Опитування: натиснули «Пропустити» (без контакту)", form_send_fail: "⚠️ Заявка НЕ надіслалась (помилка відправки в бот)",
+  telegram_click: "Telegram", instagram_click: "Instagram", map_click: "Адреса на карті", rent_click: "«Деталі оренди»", promo_click: "Чорна пʼятниця (банер і кнопки акції)", qr_zapys: "QR / посилання /zapys", qr_podii: "Календар подій /podii", ev_scroll: "Прокрутка", ev_ad: "Реклама (utm)", qr_rivnovaha: "Відкрили сторінку «Точка рівноваги»", event_book_click: "«Забронювати місце» на сторінках груп", event_book: "✅ Бронювання на групи (зі сторінок груп)", page_kino: "Відкрили сторінку «Кіно про мене»", page_piznannia: "Відкрили сторінку «Пізнання себе»", page_rivnovaha: "Відкрили сторінку «Точка рівноваги»", page_karta_bazhan: "Відкрили сторінку «Карта бажань»", page_pidsumky: "Відкрили сторінку «Підсумки року»", quiz_start: "Почали опитування «Підібрати фахівця»", quiz_done: "✅ Пройшли опитування (кого порадило першим)", quiz_all: "Опитування → «Показати всіх фахівців»", quiz_admin: "Опитування → «Звʼязатися з адміністратором»", qr_pidbir: "QR / посилання /pidbir (опитування)", quiz_tg_fallback: "⚠️ Опитування не надіслалось у бот → Telegram вручну", quiz_book: "Опитування → «Записатися» з результату", quiz_contact: "Опитування: залишили номер", quiz_nophone: "Опитування: натиснули «Пропустити» (без контакту)", slot_mode: "Фільтр вільних годин (офлайн / онлайн)", form_send_fail: "⚠️ Заявка НЕ надіслалась (помилка відправки в бот)",
 };
 // ---- воронка сайту: від відвідування до заявки
 function siteFunnel(d, visitors, count) {
