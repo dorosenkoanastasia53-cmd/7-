@@ -268,7 +268,7 @@ def nav(active, cta_attr):
     return f"""<header class="nav"><div class="wrap">
   <a class="logo" href="../podii/"><small>психологічний простір</small>Метаморфоза</a>
   <nav class="nav-links">
-    <a href="../podii/"{' aria-current="page"' if active == 'cal' else ''}>Календар</a>
+    <a href="../podii/"{' aria-current="page"' if active == 'cal' else ''}>Головна</a>
     <a class="hide-m" href="{INSTAGRAM}" target="_blank" rel="noopener">Instagram</a>
   </nav>
   <a class="btn btn-red btn-sm" href="#" {cta_attr}>Записатися</a>
@@ -281,7 +281,7 @@ def footer():
     return f"""<footer><div class="wrap">
   <div><a class="logo" href="../podii/"><small>психологічний простір</small>Метаморфоза</a></div>
   <nav>
-    <a href="../podii/">Календар</a>
+    <a href="../podii/">Головна</a>
     {links}
   </nav>
   <div class="addr">{ADDR}, {METRO} · <a href="{MAP}" target="_blank" rel="noopener">мапа</a><br><a href="{INSTAGRAM}" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a></div>
@@ -408,7 +408,7 @@ def event_page(slug):
     return head(f"{e['title']} — Метаморфоза", desc, e["poster"] or e.get("og"), "../") + nav("ev", f'data-reg="{slug}"') + f"""
 <section class="hero"><div class="wrap">
  <div>
-  <a class="crumb" href="../podii/">← Календар подій · грудень</a>
+  <a class="crumb" href="../podii/">← На головну</a>
   <div class="kicker">психологічний простір «Метаморфоза» · {E(e['kind'].lower())}</div>
   <h1>{e['title_html']}</h1>
   <div class="sub">{E(e['sub'])}</div>
@@ -518,6 +518,16 @@ def calendar_page():
   <a class="btn btn-red" href="../{ORDER[0]}/">Програма й ведуч{"і" if EVENTS[ORDER[0]].get("hosts_extra") else "а"}</a>
 </div></section>
 """)
+    # розклад (сітка місяця + список) — лише коли подій/днів кілька; для одного дня вистачає карток на першому екрані
+    one_day = len(ORDER) == 1 and len({D(d) for d, *_ in EVENTS[ORDER[0]]["dates"]}) == 1
+    schedule_block = "" if one_day else f"""<section class="sec"><div class="wrap">
+  <div class="label">Розклад</div><h2 class="t">Грудень <em>2026</em></h2>
+  <div class="month">{cells}</div>
+  <div class="list">
+{rows}  </div>
+  <p class="hol-note">{E(HOLIDAY_NOTE)}</p>
+</div></section>
+"""
     # перший екран: великі картки з часом кожної групи (коли подія одна), інакше — «найближча»
     if len(ORDER) == 1:
         e0, k0 = EVENTS[ORDER[0]], ORDER[0]
@@ -536,7 +546,7 @@ def calendar_page():
     return head("Карта бажань 2027 · грудень — Метаморфоза", desc, "event-wishmap-2027", "../") + nav("cal", 'data-reg=""') + f"""
 <section class="hero"><div class="wrap">
  <div>
-  <span class="crumb">Календар подій · грудень 2026</span>
+  <span class="crumb">Грудень 2026</span>
   <div class="kicker">психологічний простір «Метаморфоза»</div>
   <h1>Створення <em>карти бажань</em> на 2027</h1>
   <div class="sub">Затишний кінець року разом</div>
@@ -547,14 +557,7 @@ def calendar_page():
  {poster_block(EVENTS[ORDER[0]], ORDER[0]) if len(ORDER) == 1 else '<div class="poster"><img src="../assets/img/calendar-december-720.webp" width="720" height="900" fetchpriority="high" alt="Календар подій «Метаморфози»"></div>'}
 </div></section>
 
-<section class="sec"><div class="wrap">
-  <div class="label">Розклад</div><h2 class="t">Грудень <em>2026</em></h2>
-  <div class="month">{cells}</div>
-  <div class="list">
-{rows}  </div>
-  <p class="hol-note">{E(HOLIDAY_NOTE)}</p>
-</div></section>
-
+{schedule_block}
 {progs_block}
 {footer()}
 <div class="sticky"><div class="p">900 грн<small>Місць небагато</small></div><a class="btn btn-red" href="#" data-reg="">Записатися</a></div>
