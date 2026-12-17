@@ -100,7 +100,7 @@
 
   // ---------- минулі дати, найближча подія ----------
   document.querySelectorAll('[data-date]').forEach(function (el) {
-    if (el.classList.contains('row') || el.classList.contains('date')) { if (isPast(el.getAttribute('data-date'))) el.classList.add('past'); }
+    if (el.classList.contains('row') || el.classList.contains('date') || el.classList.contains('slot')) { if (isPast(el.getAttribute('data-date'))) el.classList.add('past'); }
   });
   var rows = [].slice.call(document.querySelectorAll('.row[data-date]'));
   // найближча зустріч, на яку ще можна записатися (повні пропускаємо; оновлюється, коли прийдуть місця з кабінету)

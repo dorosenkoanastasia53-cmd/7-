@@ -456,6 +456,8 @@ def event_page(slug):
 """
 
 
+NEXT_BOX = '  <div class="next" id="next-box" hidden><b></b><span><strong></strong><em style="font-style:normal"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="">Записатися</a></div>'
+
 # ---------------------------------------------------------------- КАЛЕНДАР
 def calendar_page():
     y, m = MONTH
@@ -517,6 +519,20 @@ def calendar_page():
   <a class="btn btn-red" href="../{ORDER[0]}/">Програма й ведуч{"і" if EVENTS[ORDER[0]].get("hosts_extra") else "а"}</a>
 </div></section>
 """)
+    # перший екран: великі картки з часом кожної групи (коли подія одна), інакше — «найближча»
+    if len(ORDER) == 1:
+        e0, k0 = EVENTS[ORDER[0]], ORDER[0]
+        days = sorted({D(d) for d, *_ in e0["dates"]})
+        day_title = " · ".join(f"{DOW_FULL[x.weekday()]}, {x.day} {MON[x.month]}" for x in days)
+        cards = "".join(
+            f'<div class="slot" data-date="{d}"><span class="slot-d">{dd(d)}</span><b>{s_}</b><small>до {en}</small>'
+            f'<em data-seats="{k0}" data-sdate="{d}">{seats_text(e0)}</em>'
+            f'<a class="btn btn-red btn-sm" href="#" data-reg="{k0}" data-date="{d}">Записатися</a></div>'
+            for d, s_, en in e0["dates"])
+        slots_block = ('  <div class="slots-wrap"><div class="slots-h">\U0001F5D3 ' + day_title + ' · обирайте час</div>'
+                       '<div class="slots">' + cards + '</div></div>')
+    else:
+        slots_block = NEXT_BOX
     desc = "Створення карти бажань на 2027 у просторі «Метаморфоза»: субота, 26 грудня, о 12:00 і 16:00. Веде Яна Турчанінова. Запис онлайн."
     return head("Карта бажань 2027 · грудень — Метаморфоза", desc, "event-wishmap-2027", "../") + nav("cal", 'data-reg=""') + f"""
 <section class="hero"><div class="wrap">
@@ -527,7 +543,7 @@ def calendar_page():
   <div class="sub">Затишний кінець року разом</div>
   <p class="lead">Новорічна зустріч з психологом: зрозуміти, чого ви насправді хочете, і скласти план, як це здійснити. Оберіть групу і забронюйте місце за 30 секунд.</p>
   <div class="facts"><span>📅 Субота, 26.12 · 12:00 і 16:00</span><span>💳 900 грн</span><span>📍 {ADDR} · {METRO}</span></div>
-  <div class="next" id="next-box" hidden><b></b><span><strong></strong><em style="font-style:normal"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="">Записатися</a></div>
+{slots_block}
  </div>
  {poster_block(EVENTS[ORDER[0]], ORDER[0]) if len(ORDER) == 1 else '<div class="poster"><img src="../assets/img/calendar-december-720.webp" width="720" height="900" fetchpriority="high" alt="Календар подій «Метаморфози»"></div>'}
 </div></section>
