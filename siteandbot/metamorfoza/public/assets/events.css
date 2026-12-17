@@ -275,3 +275,17 @@ footer .addr a{color:var(--gold)}
 .poster .pcard + .seal{left:auto;right:-10px;bottom:auto;top:-22px}
 /* 4 дати у вікні запису — сітка 2×2 */
 .pick:has(> button:nth-child(4):last-child) button{flex:1 1 calc(50% - 4px);min-width:calc(50% - 4px)}
+/* перший екран: дві групи з часом */
+.slots-wrap{margin-top:24px;max-width:540px}
+.slots-h{font-size:14px;color:var(--gold2);font-weight:500;margin-bottom:10px;letter-spacing:.3px}
+.slots{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.slot{background:rgba(255,255,255,.1);border:1.5px solid rgba(233,201,143,.55);border-radius:12px;padding:16px 12px 14px;text-align:center;display:flex;flex-direction:column;align-items:center}
+.slot .slot-d{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(255,255,255,.7)}
+.slot b{font-family:var(--serif);font-weight:400;font-size:54px;line-height:1;color:#fff;margin:4px 0 2px}
+.slot small{font-size:12px;color:rgba(255,255,255,.7)}
+.slot em{font-style:normal;font-size:12px;color:var(--gold2);margin:8px 0 10px;min-height:16px}
+.slot em.full{color:#ffb4b4}
+.slot .btn{width:100%;padding:12px 8px;font-size:11px;letter-spacing:1.2px;margin-top:auto}
+.slot.past{opacity:.45}.slot.past .btn{pointer-events:none;background:var(--light)}
+@media(max-width:380px){.slot b{font-size:44px}}
+.hero{overflow:hidden}
