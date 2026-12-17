@@ -69,7 +69,7 @@ const DEFAULT_CONFIG = {
 };
 // події, які сайт рахує (інші ігноруються); джерела перших відвідувань за день
 const TRACK_EVENTS = ["page_view", "time", "booking_click", "choose_specialist", "first_session_click", "specialist_open", "slot_pick",
-  "event_open", "event_register", "form_submit_psy", "form_submit_event", "pay_click", "telegram_click", "instagram_click", "map_click", "rent_click", "promo_click", "qr_zapys", "qr_podii", "qr_rivnovaha", "event_book", "event_book_click", "page_kino", "page_piznannia", "page_rivnovaha", "page_karta_bazhan", "page_pidsumky", "quiz_start", "quiz_done", "quiz_all", "quiz_admin", "qr_pidbir", "quiz_tg_fallback", "quiz_step", "quiz_answer", "quiz_exit", "quiz_exit_reason", "quiz_contact", "quiz_contact_err", "quiz_nophone", "quiz_book", "form_send_fail"];
+  "event_open", "event_register", "form_submit_psy", "form_submit_event", "pay_click", "telegram_click", "instagram_click", "map_click", "rent_click", "promo_click", "qr_zapys", "qr_podii", "qr_rivnovaha", "event_book", "event_book_click", "page_kino", "page_piznannia", "page_rivnovaha", "page_karta_bazhan", "page_pidsumky", "quiz_start", "quiz_done", "quiz_all", "quiz_admin", "qr_pidbir", "quiz_tg_fallback", "quiz_step", "quiz_answer", "quiz_exit", "quiz_exit_reason", "quiz_contact", "quiz_contact_err", "quiz_nophone", "quiz_book", "form_send_fail", "slot_mode"];
 const TIME_BUCKETS = ["до 10 с", "10–30 с", "30 с – 1 хв", "1–3 хв", "3–10 хв", "понад 10 хв"];
 const timeBucket = (s) => TIME_BUCKETS[s < 10 ? 0 : s < 30 ? 1 : s < 60 ? 2 : s < 180 ? 3 : s < 600 ? 4 : 5];
 const SOURCES = ["Пряме", "Instagram", "Telegram", "Facebook", "Google", "QR-код", "Інше"];
@@ -116,6 +116,9 @@ const SERVICES = { diag: "Діагностична сесія", consult: "Кон
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const fail = (status, error) => json({ ok: false, error }, status);
 const uid = () => crypto.randomBytes(8).toString("hex");
+// формат вікна: "both" — офлайн у центрі або онлайн (клієнт обирає), "inperson" — лише офлайн, "online" — лише онлайн.
+// Старі вікна з "offline" означали «офлайн або онлайн» → both; без mode — сайт визначає за форматом фахівця
+const slotMode = (m) => (m === "online" || m === "inperson" ? m : m === "both" || m === "offline" ? "both" : "");
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
 const isTime = (s) => /^\d{2}:\d{2}$/.test(s || "");
 const str = (v, max = 200) => String(v ?? "").trim().slice(0, max);
@@ -211,7 +214,7 @@ async function handle(req) {
   // ----- публічне: вільні вікна для сайту (без жодних даних клієнтів)
   if (a === "public") {
     const slots = ((await db.get("slots")) || []).filter((s) => s.status === "free" && s.date >= today());
-    return json({ ok: true, slots: slots.map((s) => ({ name: specName(s.specialistId), specialistId: s.specialistId, date: s.date, time: s.time })) });
+    return json({ ok: true, slots: slots.map((s) => ({ name: specName(s.specialistId), specialistId: s.specialistId, date: s.date, time: s.time, mode: slotMode(s.mode) })) });
   }
 
   // ----- статистика відвідувань (анонімно: без IP, без ідентифікаторів — лише лічильники за днями)
@@ -334,10 +337,11 @@ async function handle(req) {
     const times = [].concat(body.times || body.time || []).filter(isTime);
     if (!dates.length || !times.length) return fail(400, "Вкажіть дату і час");
     const all = (await db.get("slots")) || [];
+    const mode = slotMode(body.mode) || "both";
     let added = 0;
     for (const date of dates) for (const time of times) {
       if (all.some((s) => s.specialistId === spec && s.date === date && s.time === time)) continue;
-      all.push({ id: uid(), specialistId: spec, date, time, status: "free" }); added++;
+      all.push({ id: uid(), specialistId: spec, date, time, status: "free", mode }); added++;
     }
     await db.set("slots", all);
     return json({ ok: true, added });
@@ -348,7 +352,10 @@ async function handle(req) {
     if (i < 0) return fail(404, "Не знайдено");
     if (!isAdmin && all[i].specialistId !== me.specialistId) return fail(403, "Немає доступу");
     if (a === "slot-delete") all.splice(i, 1);
-    else all[i].status = body.status === "booked" ? "booked" : "free";
+    else {
+      if (body.status !== undefined) all[i].status = body.status === "booked" ? "booked" : "free";
+      if (body.mode !== undefined) all[i].mode = slotMode(body.mode) || "both";
+    }
     await db.set("slots", all);
     return json({ ok: true });
   }
@@ -425,6 +432,7 @@ async function handle(req) {
       price: body.price !== "" && body.price != null && !isNaN(+body.price) ? Math.round(+body.price) : auto,
       paid: pkg ? true : !!body.paid, payMethod: pkg ? "пакет" : str(body.payMethod, 30),
       packageId: pkg ? pkg.id : null, note: str(body.note, 500),
+      format: body.format === "online" ? "online" : "offline",
     };
     if (!s.client) return fail(400, "Вкажіть клієнта");
     if (old) Object.assign(old, s); else sessions.push(s);

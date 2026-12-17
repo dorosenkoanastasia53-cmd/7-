@@ -162,7 +162,7 @@ function scoreSpecialist(s, a) {
   if (s.status === "full") warn.push("зараз лист очікування");
   const times = (a.time || []).filter((t) => t !== "anytime");
   if (times.length && SCHEDULE && SCHEDULE.length) {
-    max += 2; if (slotsOf(s).some((x) => x.free && times.includes(slotKind(x)))) { score += 2; why.push("є вільні вікна у зручний час"); }
+    max += 2; if (slotsOf(s).some((x) => x.free && times.includes(slotKind(x)) && (a.format !== "offline" || x.mode !== "online") && (a.format !== "online" || x.mode !== "inperson"))) { score += 2; why.push("є вільні вікна у зручний час"); }
   }
   if (s.status !== "full") score += 0.5;
   max += 0.5;

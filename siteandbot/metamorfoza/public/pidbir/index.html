@@ -49,7 +49,7 @@ input:focus{outline:none;border-color:var(--accent)}
 .qz-booked{font-size:13px;color:var(--accent);margin-top:6px}
 @media(max-width:700px){.card{margin:0 12px 100px;border-radius:18px}.top{padding-top:16px}}
 </style>
-<link rel="stylesheet" href="/assets/quiz.css?v=5">
+<link rel="stylesheet" href="/assets/quiz.css?v=6">
 </head>
 <body>
 <a class="top" href="/"><img src="/img/logo.webp" alt=""><span><b>Метаморфоза</b><small>психологічний центр</small></span></a>
@@ -57,7 +57,7 @@ input:focus{outline:none;border-color:var(--accent)}
 <main class="card" id="quizRoot"></main>
 <p class="foot">Київ, вул. Первомайського, 5А (м. Кловська) · онлайн і офлайн<br><a href="/">Перейти на сайт</a> · <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">Telegram</a></p>
 
-<script src="/assets/specialists.js?v=5"></script>
+<script src="/assets/specialists.js?v=6"></script>
 <script>
 const SEND_URL = "/.netlify/functions/send";
 const TRACK_URL = "/.netlify/functions/api?a=track";
@@ -114,7 +114,7 @@ window.QUIZ_HOOKS = {
   },
 };
 </script>
-<script src="/assets/quiz.js?v=5"></script>
+<script src="/assets/quiz.js?v=6"></script>
 <script>
 (async () => {
   const qs = new URLSearchParams(location.search), ref = document.referrer;
@@ -128,7 +128,7 @@ window.QUIZ_HOOKS = {
   openQuiz();
   try {
     const j = await (await fetch(SCHEDULE_URL)).json();
-    SCHEDULE = (j.slots || []).map((x) => { const [y, m, d] = x.date.split("-").map(Number); return { id: x.specialistId, name: x.name, date: new Date(y, m - 1, d), time: x.time, free: true }; });
+    SCHEDULE = (j.slots || []).map((x) => { const [y, m, d] = x.date.split("-").map(Number); const sp = byId(x.specialistId); const mode = ["online", "inperson", "both"].includes(x.mode) ? x.mode : x.mode === "offline" ? "both" : sp && !sp.formats.some((f) => /офлайн/i.test(f)) ? "online" : "both"; return { id: x.specialistId, name: x.name, date: new Date(y, m - 1, d), time: x.time, free: true, mode }; });
   } catch { SCHEDULE = []; }
 })();
 </script>
