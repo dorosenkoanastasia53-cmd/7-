@@ -56,31 +56,18 @@ EVENTS = {
         cta="Зробіть крок до себе вже зараз",
     ),
     "karta-bazhan": dict(
-        pay="https://ibanoplata.com/iban-qr/6441267ca0954fa682c546c001ae14c7",
+        pay="https://ibanoplata.com/iban-qr/f82517e9fcbc435483440e8f36bca2b3",   # передоплата 450 грн
         title="Карта бажань на 2027", title_html="Створення <em>карти бажань</em> на 2027 рік", short="Новорічний івент",
         kind="Новорічна зустріч з психологом", color="#A3262E", emoji="🗺",
         tagline="Чого ти насправді хочеш?",
         sub="Не лише загадати, а ще й здійснити",
         lead="Зрозумієте, чого хочете саме ви, а не «як у всіх» і не «так треба», і складете план, як це здійснити.",
-        schedule="Нд 20.12 · Сб 26.12", time="12:00 і 16:00", start="2,5 години",
-        # ключ «дата@час» — друга група того самого дня; 4-й елемент — своє для зустрічі (ціна, ведуча, оплата)
-        # tg_price — ціна лише для повідомлення в Telegram (на сайті 700 грн для 20.12 не показуємо)
-        dates=[("2026-12-20", "12:00", "14:30", dict(tg_price="700 грн")),
-               ("2026-12-20@16:00", "16:00", "18:30", dict(tg_price="700 грн")),
-               ("2026-12-26", "12:00", "14:30", dict(price="900 грн", host="Яна Турчанінова",
-                                                     pay="https://ibanoplata.com/iban-qr/f82517e9fcbc435483440e8f36bca2b3")),  # 450 грн
-               ("2026-12-26@16:00", "16:00", "18:30", dict(price="900 грн", host="Яна Турчанінова",
-                                                           pay="https://ibanoplata.com/iban-qr/f82517e9fcbc435483440e8f36bca2b3"))],
-        full=["2026-12-20"],                       # запасна позначка «місць немає» (головне — /admin)
-        last=["2026-12-20@16:00"],                 # запасна позначка «останнє місце»
-        new_groups=["2026-12-20@16:00", "2026-12-26", "2026-12-26@16:00"],  # позначка «нова група»
-        hosts_extra=[dict(name="Яна Турчанінова", role="психологиня, психотерапевтка · веде групи 26.12",
-                          photo="../assets/img/host-turchaninova.webp",
-                          bio="Гештальт-підхід. Працює з темами стосунків, тривожності, особистих меж і внутрішньої опори. Поруч із нею можна трохи розслабитися та видихнути.")],
-        price=None, price_note=None, seats=6, seats_word="місць",   # ціну показуємо лише в зустрічі 26.12
-        host="Анастасія Дорошенко", host_role="психологиня, КПТ · МАК · веде групи 20.12", host_photo="../assets/img/host-doroshenko.webp",
-        host_bio="Інтегративний підхід: КПТ, МАК, сексологія, сімейна психологія. Дає інструменти, з якими далі можна справлятися самостійно.",
-        host_link="https://www.instagram.com/psy_anastasiia_d/",
+        schedule="Субота, 26 грудня", time="12:00 і 16:00", start="2,5 години",
+        # ключ «дата@час» — друга група того самого дня (20.12 знято з продажу; записи на 20.12 лишаються в /admin)
+        dates=[("2026-12-26", "12:00", "14:30"), ("2026-12-26@16:00", "16:00", "18:30")],
+        price="900 грн", price_note="матеріали включено", seats=6, seats_word="місць",
+        host="Яна Турчанінова", host_role="психологиня, психотерапевтка", host_photo="../assets/img/host-turchaninova.webp",
+        host_bio="Гештальт-підхід. Працює з темами стосунків, тривожності, особистих меж і внутрішньої опори. Поруч із нею можна трохи розслабитися та видихнути.",
         poster=None, og="event-wishmap-2027",   # стара афіша з 6.12 — на сайті показуємо картку з актуальними групами
         q="Чого ви <em>насправді</em> хочете в новому році?",
         intro=["Цього разу не лише загадаємо бажання, а ще й складемо план, як його здійснити.",
@@ -527,10 +514,10 @@ def calendar_page():
 """ if len(ORDER) > 1 else f"""<section class="sec alt"><div class="wrap final" style="text-align:center">
   <div class="label" style="justify-content:center">Детальніше</div><h2 class="t">Що буде на <em>зустрічі</em></h2>
   <p>Психологічні практики, метафоричні карти, колаж і ваша карта бажань, яку заберете додому.</p>
-  <a class="btn btn-red" href="../{ORDER[0]}/">Програма й ведучі</a>
+  <a class="btn btn-red" href="../{ORDER[0]}/">Програма й ведуч{"і" if EVENTS[ORDER[0]].get("hosts_extra") else "а"}</a>
 </div></section>
 """)
-    desc = "Створення карти бажань на 2027 у просторі «Метаморфоза»: 20 і 26 грудня о 12:00 і 16:00. Запис онлайн."
+    desc = "Створення карти бажань на 2027 у просторі «Метаморфоза»: субота, 26 грудня, о 12:00 і 16:00. Веде Яна Турчанінова. Запис онлайн."
     return head("Карта бажань 2027 · грудень — Метаморфоза", desc, "event-wishmap-2027", "../") + nav("cal", 'data-reg=""') + f"""
 <section class="hero"><div class="wrap">
  <div>
@@ -539,7 +526,7 @@ def calendar_page():
   <h1>Створення <em>карти бажань</em> на 2027</h1>
   <div class="sub">Затишний кінець року разом</div>
   <p class="lead">Новорічна зустріч з психологом: зрозуміти, чого ви насправді хочете, і скласти план, як це здійснити. Оберіть групу і забронюйте місце за 30 секунд.</p>
-  <div class="facts"><span>📅 20.12 · 12:00 і 16:00</span><span>✨ 26.12 · 12:00 і 16:00 — нові групи</span><span>📍 {ADDR} · {METRO}</span></div>
+  <div class="facts"><span>📅 Субота, 26.12 · 12:00 і 16:00</span><span>💳 900 грн</span><span>📍 {ADDR} · {METRO}</span></div>
   <div class="next" id="next-box" hidden><b></b><span><strong></strong><em style="font-style:normal"></em></span><a class="btn btn-red btn-sm" href="#" data-reg="">Записатися</a></div>
  </div>
  {poster_block(EVENTS[ORDER[0]], ORDER[0]) if len(ORDER) == 1 else '<div class="poster"><img src="../assets/img/calendar-december-720.webp" width="720" height="900" fetchpriority="high" alt="Календар подій «Метаморфози»"></div>'}
@@ -555,7 +542,7 @@ def calendar_page():
 
 {progs_block}
 {footer()}
-<div class="sticky"><div class="p">Запис відкрито<small>Місць небагато</small></div><a class="btn btn-red" href="#" data-reg="">Записатися</a></div>
+<div class="sticky"><div class="p">900 грн<small>Місць небагато</small></div><a class="btn btn-red" href="#" data-reg="">Записатися</a></div>
 {modal(True, "podii")}</body>
 </html>
 """
