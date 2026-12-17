@@ -375,9 +375,9 @@
   function bookError(er, paidMaybe) {
     if (er && er.full) {
       loadSeats(cur.slug).then(function () { renderDates(cur.slug, cur.date); });
-      errBox.innerHTML = '😔 ' + er.full + (paidMaybe ? ' Якщо ви вже оплатили, напишіть нам у Telegram <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">@dorosenkoanastasia50</a>: повернемо кошти або перенесемо на іншу дату.' : '');
+      errBox.innerHTML = '😔 ' + er.full + (paidMaybe ? ' Якщо ви вже оплатили, напишіть нам у директ <a href="' + IG + '" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a>: повернемо кошти або перенесемо на іншу дату.' : '');
     } else {
-      errBox.innerHTML = 'Не вдалося надіслати заявку 😔 Напишіть нам у директ <a href="' + IG + '" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a> або в Telegram <a href="https://t.me/dorosenkoanastasia50" target="_blank" rel="noopener">@dorosenkoanastasia50</a>, і ми запишемо вас.';
+      errBox.innerHTML = 'Не вдалося надіслати заявку 😔 Напишіть нам у директ <a href="' + IG + '" target="_blank" rel="noopener">@metamorphosis_space_kyiv</a>, і ми запишемо вас.';
     }
     show('form'); errBox.hidden = false;
     modal.classList.add('open'); document.body.style.overflow = 'hidden';

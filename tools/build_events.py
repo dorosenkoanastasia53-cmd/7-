@@ -68,7 +68,7 @@ EVENTS = {
         price="900 грн", price_note="матеріали включено", seats=6, seats_word="місць",
         host="Яна Турчанінова", host_role="психологиня, психотерапевтка", host_photo="../assets/img/host-turchaninova.webp",
         host_bio="Гештальт-підхід. Працює з темами стосунків, тривожності, особистих меж і внутрішньої опори. Поруч із нею можна трохи розслабитися та видихнути.",
-        poster=None, og="event-wishmap-2027",   # стара афіша з 6.12 — на сайті показуємо картку з актуальними групами
+        poster="event-karta-26", og="event-karta-26",   # афіша 26.12 (12:00 і 16:00)   # стара афіша з 6.12 — на сайті показуємо картку з актуальними групами
         q="Чого ви <em>насправді</em> хочете в новому році?",
         intro=["Цього разу не лише загадаємо бажання, а ще й складемо план, як його здійснити.",
                "Подаруйте собі 2,5 години про себе й свої мрії, щоб увійти в 2027-й із ясністю, а не з втомою."],
@@ -339,7 +339,6 @@ def modal(multi, page=""):
    <div class="contacts">
     <small>Якщо щось зміниться або є питання:</small>
     <a href="{INSTAGRAM}" target="_blank" rel="noopener">📸 Instagram @metamorphosis_space_kyiv</a>
-    <a href="{TELEGRAM}" target="_blank" rel="noopener">✈️ Telegram {TELEGRAM_NICK}</a>
    </div>
    <a class="gcal" href="#" target="_blank" rel="noopener">📅 Додати в Google Календар</a><br>
    <button class="btn btn-line" type="button" data-close>Готово</button>
