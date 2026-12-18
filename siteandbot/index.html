@@ -829,6 +829,21 @@ function attrText(a){
   const p=[a.utm_source,a.utm_medium,a.utm_campaign,a.utm_content].filter(Boolean).join(' / ');
   return p||(a.click?'реклама ('+a.click+')':'')||(a.ref?'з '+a.ref:'напряму');
 }
+/* Посилання на Telegram-бота несуть мітку джерела: ?start=marathon__instagram-p-kampaniia */
+(function(){
+  try{
+    const a=getAttr(); const clean=v=>String(v||'').toLowerCase().replace(/[^a-z0-9_]/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'');
+    let tag='site';
+    if(a&&a.utm_source){
+      const paid=/cpc|ppc|cpm|paid|ads?\b|target/i.test(a.utm_medium||'')||!!a.click;
+      tag=[clean(a.utm_source),paid?'p':'o',clean(a.utm_campaign),clean(a.utm_content)].filter(Boolean).join('-');
+    }
+    document.querySelectorAll('a[href*="t.me/psy_anastasiia_d_bot"]').forEach(el=>{
+      const u=new URL(el.href); const key=u.searchParams.get('start')||'';
+      u.searchParams.set('start',((key?key+'__':'')+tag).slice(0,64)); el.href=u.toString();
+    });
+  }catch(e){}
+})();
 function navTo(id){
   const el=document.getElementById(id);
   if(!el)return;

@@ -223,7 +223,7 @@ function blank(){
   return {clients:[],sessions:[],packages:[],sales:[],expenses:[],
     specialists:[{id:'owner',name:'Анастасія Дорошенко',role:'Психологиня, засновниця',payType:'percent',payValue:0,prices:{},active:true}],
     services:DEFAULT_SERVICES.slice(),pkgTpl:DEFAULT_PACKAGES.slice(),products:DEFAULT_PRODUCTS.slice(),
-    settings:{pin:'',workStart:9,workEnd:21,siteUrl:'',crmKey:'',lastSync:0,codePrefix:'К-'}, lastBackup:null};
+    settings:{pin:'',workStart:9,workEnd:21,siteUrl:'',crmKey:'',lastSync:0,codePrefix:'К-',botName:'psy_anastasiia_d_bot'}, seenLeads:[], lastBackup:null};
 }
 let db;
 try{ db = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)||'null')||{}); }catch(e){ db = blank(); }
@@ -450,10 +450,35 @@ function parseContact(x){
   return {tg:x.startsWith('@')?x:'@'+x};
 }
 function matchService(t){ t=String(t||'').toLowerCase(); return (db.services.find(s=>t.includes(s.name.toLowerCase()))||db.services.find(s=>t.startsWith(s.name.toLowerCase().split(' ')[0]))||{}).id; }
+function leadSource(l){ if(l.channel==='bot' && !(l.attr&&l.attr.utm_source)) return 'Telegram-бот'; return mapSource(l.attr); }
+const normTg = v => String(v||'').trim().toLowerCase().replace(/^@/,'');
+function findClientFor(l){ const t=normTg(l.tg); return db.clients.find(c=>(l.tgId&&c.tgId===l.tgId)||(t&&normTg(c.tg)===t)); }
+// Повертає 'new' | 'merged' | 'sale' | null
+function importEvent(l){
+  if(!l||!l.id) return null;
+  if(!Array.isArray(db.seenLeads)) db.seenLeads=[];
+  if(db.seenLeads.includes(l.id)||db.clients.some(c=>c.leadId===l.id)) return null;
+  db.seenLeads.push(l.id); if(db.seenLeads.length>1000) db.seenLeads=db.seenLeads.slice(-1000);
+  let date=today(); try{ if(l.receivedAt) date=iso(new Date(l.receivedAt)); }catch(e){}
+  const ex=findClientFor(l);
+  if(l.kind==='sale'){
+    db.sales.push({id:uid(),leadId:l.id,clientId:ex?ex.id:'',buyer:ex?'':[l.name,l.tg].filter(Boolean).join(' '),product:l.product,price:+l.price||0,date,method:PAY_METHODS[0],via:'Telegram-бот',source:leadSource(l),campaign:campaignText(l.attr)});
+    if(ex&&l.tgId&&!ex.tgId) ex.tgId=l.tgId;
+    return 'sale';
+  }
+  if(ex){
+    ex.notes=((ex.notes||'')+`\n[${fmtDate(date)}] ${l.service||'Звернення'}${l.request?': '+l.request:''}`).trim();
+    if(l.tgId&&!ex.tgId) ex.tgId=l.tgId;
+    if(['lost','done'].includes(ex.status)) ex.status='new';
+    return 'merged';
+  }
+  db.clients.push(Object.assign(leadToClient(l),{code:nextCode()}));
+  return 'new';
+}
 function leadToClient(l){
   let created=today(); try{ if(l.receivedAt) created=iso(new Date(l.receivedAt)); }catch(e){}
-  return Object.assign({id:uid(),leadId:l.id,name:l.name||'Без імені',status:'new',source:mapSource(l.attr),campaign:campaignText(l.attr),
-    attr:l.attr||null,created,request:l.request||'',notes:'',contactRaw:l.contact||'',pref:{service:l.service||'',days:l.days||'',times:l.times||''}},parseContact(l.contact));
+  return Object.assign({id:uid(),leadId:l.id,name:l.name||'Без імені',status:'new',source:leadSource(l),tgId:l.tgId||'',campaign:campaignText(l.attr),
+    attr:l.attr||null,created,request:l.request||'',notes:'',contactRaw:l.contact||'',pref:{service:l.service||'',days:l.days||'',times:l.times||''}},parseContact(l.contact),l.tg?{tg:l.tg}:{});
 }
 let syncing=false;
 async function syncLeads(manual){
@@ -467,11 +492,12 @@ async function syncLeads(manual){
     if(r.status===500) throw new Error('на Netlify не задано CRM_KEY');
     if(!r.ok) throw new Error('сайт відповів '+r.status);
     const j=await r.json(); const leads=Array.isArray(j.leads)?j.leads:[];
-    let added=0;
-    leads.forEach(l=>{ if(l&&l.id&&!db.clients.some(c=>c.leadId===l.id)){ db.clients.push(leadToClient(l)); added++; } });
+    const cnt={new:0,merged:0,sale:0};
+    leads.forEach(l=>{ const r=importEvent(l); if(r) cnt[r]++; });
+    const added=cnt.new+cnt.merged+cnt.sale;
     db.settings.lastSync=Date.now(); save();   // спершу зберегти, потім видалити з сервера
     if(leads.length) await fetch(url,{method:'POST',headers:{'x-crm-key':key,'Content-Type':'application/json'},body:JSON.stringify({ack:leads.map(l=>l.id)})});
-    if(added) toast(plural(added,'нова заявка','нові заявки','нових заявок')+' з сайту');
+    if(added) toast([cnt.new&&plural(cnt.new,'нова заявка','нові заявки','нових заявок'),cnt.merged&&plural(cnt.merged,'повторне звернення','повторні звернення','повторних звернень'),cnt.sale&&plural(cnt.sale,'продаж','продажі','продажів')+' матеріалів'].filter(Boolean).join(', ')+' з сайту й бота');
     else if(manual) toast('Нових заявок немає');
     if(!$('#modalRoot').innerHTML) render(); else renderNav();
   }catch(e){ if(manual) toast('Не вдалося отримати заявки: '+e.message); }
@@ -506,8 +532,9 @@ function sourceReport(){
 const UB_SRC={instagram:'Instagram',facebook:'Facebook',google:'Google',tiktok:'TikTok',telegram:'Telegram'};
 function linkBuilder(){
   return `<div class="card" style="margin-top:18px"><h3>Посилання для реклами</h3>
-    <p class="muted" style="margin-bottom:12px">Ставте це посилання в рекламу, сторіс чи шапку профілю. Тоді в заявці буде видно, з якої саме реклами прийшла людина.</p>
+    <p class="muted" style="margin-bottom:12px">Ставте це посилання в рекламу, сторіс чи шапку профілю. Тоді в заявці буде видно, з якої саме реклами прийшла людина, навіть якщо вона пише через Telegram-бота.</p>
     <div class="form">
+      <div class="full"><label>Куди веде посилання</label><select id="ubTo">${opt('site','На сайт','site')}${opt('bot:','У Telegram-бот: головне меню','')}${opt('bot:marathon','У Telegram-бот: марафон','')}${opt('bot:consult','У Telegram-бот: консультації','')}${opt('bot:webinar','У Telegram-бот: вебінар','')}${opt('bot:workbook','У Telegram-бот: зошит','')}</select></div>
       <div><label>Де реклама</label><select id="ubSrc">${Object.entries(UB_SRC).map(([k,v])=>opt(k,v,'instagram')).join('')}</select></div>
       <div><label>Тип</label><select id="ubMed">${opt('paid','Платна реклама','paid')}${opt('social','Безкоштовно (сторіс, пост, шапка профілю)','')}</select></div>
       <div><label>Назва кампанії</label><input id="ubCamp" placeholder="Напр.: trivoga_gruden"></div>
@@ -522,6 +549,13 @@ function updateLink(){
   const base=siteBase()||'https://ваш-сайт.netlify.app';
   const q=new URLSearchParams({utm_source:$('#ubSrc').value,utm_medium:$('#ubMed').value});
   const c=slug($('#ubCamp').value), ct=slug($('#ubCont').value); if(c) q.set('utm_campaign',c); if(ct) q.set('utm_content',ct);
+  const to=$('#ubTo').value;
+  if(to.startsWith('bot:')){
+    const key=to.slice(4), cl=v=>slug(v).replace(/-/g,'_');
+    const tag=[$('#ubSrc').value,$('#ubMed').value==='paid'?'p':'o',cl($('#ubCamp').value),cl($('#ubCont').value)].filter(Boolean).join('-');
+    o.value=`https://t.me/${(db.settings.botName||'psy_anastasiia_d_bot').replace(/^@/,'')}?start=${((key?key+'__':'')+tag).slice(0,64)}`;
+    return;
+  }
   o.value=base+'/?'+q.toString();
 }
 
@@ -778,9 +812,10 @@ VIEWS_R.settings = () => {
       <div style="display:flex;gap:8px;align-items:center"><span class="sub">Префікс:</span><input class="inp" id="codePrefix" value="${esc(db.settings.codePrefix)}" style="width:90px"><button class="btn ghost sm" data-act="savePrefix">Зберегти</button></div>
     </div>
     <div class="card"><h3>Звʼязок із сайтом</h3>
-      <p class="muted" style="margin-bottom:12px">Заявки з форми на сайті потрапляють сюди автоматично разом із джерелом реклами. Пароль — це змінна <b>CRM_KEY</b>, яку ви задаєте в Netlify. ${location.protocol.startsWith('http')&&!/claude/.test(location.hostname)?'Якщо CRM відкрита на вашому сайті (/crm/), адресу можна не вказувати.':''}</p>
+      <p class="muted" style="margin-bottom:12px">Заявки з форми на сайті та з Telegram-бота (марафон, питання, оплачені матеріали) потрапляють сюди автоматично разом із джерелом реклами. Пароль — це змінна <b>CRM_KEY</b>, яку ви задаєте в Netlify. ${location.protocol.startsWith('http')&&!/claude/.test(location.hostname)?'Якщо CRM відкрита на вашому сайті (/crm/), адресу можна не вказувати.':''}</p>
       <div class="form" style="grid-template-columns:1fr">
         <div><label>Адреса сайту</label><input id="stUrl" value="${esc(db.settings.siteUrl)}" placeholder="https://ваш-сайт.netlify.app"></div>
+        <div><label>Telegram-бот (username)</label><input id="stBot" value="${esc(db.settings.botName||'')}" placeholder="psy_anastasiia_d_bot"></div>
         <div><label>Пароль CRM (CRM_KEY)</label><input id="stKey" type="password" value="${esc(db.settings.crmKey)}" autocomplete="off"></div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" data-act="saveSync">Зберегти й перевірити</button></div>
@@ -1091,7 +1126,7 @@ const A = {
   moveLead(el){ moveLeadTo(el.dataset.id, el.dataset.to); },
   bookLead(el){ bookLead(el.dataset.id); },
   syncNow(){ syncLeads(true); },
-  saveSync(){ db.settings.siteUrl=$('#stUrl').value.trim().replace(/\/+$/,''); db.settings.crmKey=$('#stKey').value.trim(); save(); toast('Збережено'); syncLeads(true); },
+  saveSync(){ db.settings.siteUrl=$('#stUrl').value.trim().replace(/\/+$/,''); db.settings.crmKey=$('#stKey').value.trim(); db.settings.botName=$('#stBot').value.trim().replace(/^@/,'')||'psy_anastasiia_d_bot'; save(); toast('Збережено'); syncLeads(true); },
   rPeriod(el){ state.rPeriod=el.dataset.p; render(); },
   async copyLink(){ try{ await navigator.clipboard.writeText($('#ubOut').value); toast('Посилання скопійовано'); }catch(e){ $('#ubOut').select(); toast('Скопіюйте вручну'); } },
   cFilter(el){ state.cFilter=el.dataset.f; render(); },
