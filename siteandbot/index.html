@@ -803,6 +803,32 @@ footer{background:var(--dark);padding:36px 64px;display:flex;justify-content:spa
 </div>
 
 <script>
+/* ---- Звідки прийшов відвідувач (UTM-мітки реклами) — для CRM ---- */
+(function(){
+  try{
+    const q=new URLSearchParams(location.search), a={};
+    ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'].forEach(k=>{const v=q.get(k);if(v)a[k]=v.slice(0,120);});
+    if(q.get('fbclid'))a.click='fbclid'; else if(q.get('gclid'))a.click='gclid'; else if(q.get('ttclid'))a.click='ttclid';
+    let ref='';try{ref=document.referrer?new URL(document.referrer).hostname:'';}catch(e){}
+    if(ref&&ref!==location.hostname)a.ref=ref;
+    if(Object.keys(a).length){
+      a.landing=location.pathname;a.ts=new Date().toISOString();
+      localStorage.setItem('psyAttr',JSON.stringify(a));
+      if(!localStorage.getItem('psyAttrFirst'))localStorage.setItem('psyAttrFirst',JSON.stringify(a));
+    }
+  }catch(e){}
+})();
+function getAttr(){
+  try{
+    const last=JSON.parse(localStorage.getItem('psyAttr')||'null'), first=JSON.parse(localStorage.getItem('psyAttrFirst')||'null');
+    if(!last)return null; if(first&&first.ts!==last.ts)last.first=first; return last;
+  }catch(e){return null;}
+}
+function attrText(a){
+  if(!a)return 'напряму / невідомо';
+  const p=[a.utm_source,a.utm_medium,a.utm_campaign,a.utm_content].filter(Boolean).join(' / ');
+  return p||(a.click?'реклама ('+a.click+')':'')||(a.ref?'з '+a.ref:'напряму');
+}
 function navTo(id){
   const el=document.getElementById(id);
   if(!el)return;
@@ -879,15 +905,17 @@ async function sendToBot(){
     '💬 Запит: ' + (request || 'не вказано'),
     '📅 Дні: ' + days,
     '🕐 Час: ' + times,
+    '📣 Звідки: ' + attrText(getAttr()),
     '✅ Згоду підтверджено'
   ];
+  const lead={name,contact,service:stype,request,days,times,attr:getAttr()};
   const text = msgParts.join('\n');
   const btn=document.getElementById('submit-btn');
   btn.textContent='Надсилаємо...';btn.disabled=true;
   try{
     const resp=await fetch('/.netlify/functions/send',{
       method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text})
+      body:JSON.stringify({text,lead})
     });
     const data=await resp.json();
     if(data.ok){
