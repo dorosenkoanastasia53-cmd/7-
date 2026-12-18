@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>CRM — Психологічний простір</title>
-<meta name="claude:search" content="CRM для приватної практики психолога: клієнти, заявки, розклад сесій, нотатки, пакети, оплати й фінанси. Теплі пісочні кольори, бічне меню, картки й тижневий календар. Дані зберігаються в браузері.">
+<meta name="claude:search" content="CRM для психологічного центру: клієнти з кодами, заявки з рекламних джерел, розклад, фахівці з виплатами, витрати з квитанціями, експорт в Excel. Теплі пісочні кольори, бічне меню, картки й тижневий календар. Дані зберігаються в браузері.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
@@ -215,16 +215,31 @@ const CLIENT_ST = ['booked','active','pause','done'];
 const SESSION_ST = {plan:{t:'Заплановано',c:'warn'},done:{t:'Проведено',c:'ok'},cancel:{t:'Скасовано',c:''},noshow:{t:'Не прийшов(ла)',c:'bad'}};
 const FORMATS = ['Онлайн (Zoom)','Онлайн (Google Meet)','Онлайн (Telegram)','Офлайн'];
 const PAY_METHODS = ['Картка monobank','Готівка','Інше'];
-const EXP_CATS = ['Супервізія','Особиста терапія','Навчання','Реклама','Сервіси / підписки','Податки','Інше'];
+const EXP_CATS = ['Оренда','Комунальні послуги','Виплата фахівцю','Супервізія','Особиста терапія','Навчання','Реклама','Сервіси / підписки','Податки','Обладнання / канцелярія','Інше'];
+const PAYOUT_CAT = 'Виплата фахівцю';
 
 /* ---------------- storage ---------------- */
 function blank(){
   return {clients:[],sessions:[],packages:[],sales:[],expenses:[],
+    specialists:[{id:'owner',name:'Анастасія Дорошенко',role:'Психологиня, засновниця',payType:'percent',payValue:0,prices:{},active:true}],
     services:DEFAULT_SERVICES.slice(),pkgTpl:DEFAULT_PACKAGES.slice(),products:DEFAULT_PRODUCTS.slice(),
-    settings:{pin:'',workStart:9,workEnd:21,siteUrl:'',crmKey:'',lastSync:0}, lastBackup:null};
+    settings:{pin:'',workStart:9,workEnd:21,siteUrl:'',crmKey:'',lastSync:0,codePrefix:'К-'}, lastBackup:null};
 }
 let db;
 try{ db = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)||'null')||{}); }catch(e){ db = blank(); }
+function migrate(){
+  const b=blank();
+  if(!Array.isArray(db.specialists)||!db.specialists.length) db.specialists=b.specialists;
+  db.settings=Object.assign(b.settings,db.settings||{});
+  ['clients','sessions','packages','sales','expenses'].forEach(k=>{ if(!Array.isArray(db[k])) db[k]=[]; });
+  db.clients.forEach(c=>{ if(!c.code) c.code=nextCode(); });
+}
+function nextCode(){
+  const pre=db.settings.codePrefix||'К-';
+  const max=db.clients.reduce((m,c)=>{ const n=parseInt(String(c.code||'').replace(/\D/g,''),10); return isNaN(n)?m:Math.max(m,n); },0);
+  return pre+String(max+1).padStart(4,'0');
+}
+migrate();
 function save(){ localStorage.setItem(KEY, JSON.stringify(db)); }
 
 /* ---------------- helpers ---------------- */
@@ -261,6 +276,140 @@ function ask(msg,o={}){
     $('#askNo').onclick=e=>{e.stopPropagation();done(false);}; $('#askYes').onclick=e=>{e.stopPropagation();yes();};
     ($('#askIn')||$('#askYes')).focus();
   });
+}
+
+/* ---------------- specialists ---------------- */
+const spec = id => db.specialists.find(x=>x.id===id);
+const defaultSpec = () => db.specialists.find(x=>x.active!==false)||db.specialists[0];
+const activeSpecs = (keep) => db.specialists.filter(x=>x.active!==false||x.id===keep);
+const multiSpec = () => db.specialists.length>1;
+function specPrice(spId,svcId){ const v=spec(spId)?.prices?.[svcId]; return (v!==undefined&&v!=='')?+v:(service(svcId)?.price||0); }
+function payoutCalc(spId,value){ const x=spec(spId); if(!x) return 0; return x.payType==='fixed'?(+x.payValue||0):Math.round((+value||0)*(+x.payValue||0)/100); }
+function ruleText(x){ return x.payType==='fixed'?`${money(x.payValue)} за сесію`:`${+x.payValue||0}% від вартості`; }
+function sessionValue(s){ if(s.packageId){ const p=db.packages.find(z=>z.id===s.packageId); return p?Math.round(p.price/Math.max(1,p.sessions)):0; } return +s.price||0; }
+function sessSpec(s){ return s.specialistId||client(s.clientId)?.specialistId||defaultSpec()?.id; }
+function sessionPayout(s){ return (s.payout!==undefined&&s.payout!==''&&s.payout!==null)?+s.payout:payoutCalc(sessSpec(s),sessionValue(s)); }
+const billable = s => s.status==='done'||s.status==='noshow';
+function teamStats(m){
+  return db.specialists.map(x=>{
+    const ss=db.sessions.filter(s=>(!m||s.date.startsWith(m))&&sessSpec(s)===x.id);
+    const b=ss.filter(billable);
+    const rev=b.reduce((a,s)=>a+sessionValue(s),0), pay=b.reduce((a,s)=>a+sessionPayout(s),0);
+    const paid=db.expenses.filter(e=>e.cat===PAYOUT_CAT&&e.specialistId===x.id&&(!m||e.date.startsWith(m))).reduce((a,e)=>a+ +e.amount,0);
+    return {x,done:b.length,planned:ss.filter(s=>s.status==='plan').length,clients:new Set(b.map(s=>s.clientId)).size,rev,pay,center:rev-pay,paid,toPay:pay-paid};
+  });
+}
+
+/* ---------------- files (receipts) in IndexedDB ---------------- */
+const FILES={
+  _db:null,
+  open(){ return this._db||(this._db=new Promise((res,rej)=>{ const r=indexedDB.open('psy-crm-files',1); r.onupgradeneeded=()=>r.result.createObjectStore('f'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); })); },
+  async tx(mode,fn){ const d=await this.open(); return new Promise((res,rej)=>{ const t=d.transaction('f',mode); const r=fn(t.objectStore('f')); t.oncomplete=()=>res(r&&r.result); t.onerror=()=>rej(t.error); }); },
+  put(id,v){ return this.tx('readwrite',st=>st.put(v,id)); },
+  get(id){ return this.tx('readonly',st=>st.get(id)); },
+  del(id){ return this.tx('readwrite',st=>st.delete(id)); },
+  keys(){ return this.tx('readonly',st=>st.getAllKeys()); },
+};
+async function filesGC(){ try{ const used=new Set(db.expenses.map(e=>e.fileId).filter(Boolean)); for(const k of await FILES.keys()) if(!used.has(k)) await FILES.del(k); }catch(e){} }
+async function compressImage(file){
+  if(!file.type.startsWith('image/')) return file;
+  try{
+    const bmp=await createImageBitmap(file); const k=Math.min(1,1800/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas'); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.85));
+  }catch(e){ return file; }
+}
+async function storeFile(file){
+  const blob=await compressImage(file); const id='f'+uid();
+  await FILES.put(id,{name:file.name,type:blob.type||file.type,blob,added:Date.now()});
+  return {id,blob};
+}
+const blobToDataURL = b => new Promise(r=>{ const f=new FileReader(); f.onload=()=>r(f.result); f.readAsDataURL(b); });
+async function dataURLToBlob(u){ return (await fetch(u)).blob(); }
+
+const LIBS={
+  pdf:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+  pdfWorker:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+  ocr:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
+  ocrWorker:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+  ocrCore:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
+  ocrLang:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/ukr@1.0.0/4.0.0_best_int',
+  xlsx:'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+};
+const _scripts={};
+function loadScript(u){ return _scripts[u]||(_scripts[u]=new Promise((res,rej)=>{ const sc=document.createElement('script'); sc.src=u; sc.onload=res; sc.onerror=()=>{ delete _scripts[u]; rej(new Error('немає інтернету або бібліотека недоступна')); }; document.head.appendChild(sc); })); }
+
+async function receiptText(blob,progress){
+  const isPdf=blob.type==='application/pdf';
+  if(isPdf){
+    progress&&progress('Читаю PDF…');
+    await loadScript(LIBS.pdf); pdfjsLib.GlobalWorkerOptions.workerSrc=LIBS.pdfWorker;
+    const pdf=await pdfjsLib.getDocument({data:await blob.arrayBuffer()}).promise; let t='';
+    for(let i=1;i<=Math.min(pdf.numPages,3);i++){ const pg=await pdf.getPage(i); const c=await pg.getTextContent(); let line='',lastY=null;
+      c.items.forEach(it=>{ const y=Math.round(it.transform[5]); if(lastY!==null&&Math.abs(y-lastY)>3){ t+=line+'\n'; line=''; } line+=(line?' ':'')+it.str; lastY=y; }); t+=line+'\n'; }
+    if(t.replace(/\s/g,'').length>15) return t;
+    // скан без тексту: малюємо першу сторінку й розпізнаємо як фото
+    const pg=await pdf.getPage(1); const vp=pg.getViewport({scale:2}); const cv=document.createElement('canvas'); cv.width=vp.width; cv.height=vp.height;
+    await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+    blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  }
+  if(!blob.type.startsWith('image/')) return '';
+  progress&&progress('Розпізнаю текст на фото… (перший раз до хвилини)');
+  await loadScript(LIBS.ocr);
+  const w=await Tesseract.createWorker('ukr',1,{workerPath:LIBS.ocrWorker,corePath:LIBS.ocrCore,langPath:LIBS.ocrLang,
+    logger:m=>{ if(progress&&m.status==='recognizing text') progress('Розпізнаю текст… '+Math.round(m.progress*100)+'%'); }});
+  try{ const r=await w.recognize(blob); return r.data.text||''; } finally{ w.terminate(); }
+}
+const MONTH_ROOTS=['січ','лют','бер','квіт','трав','черв','лип','серп','вер','жовт','лист','груд'];
+function parseNum(x){ const v=parseFloat(String(x).replace(/[\s\u00a0']/g,'').replace(',','.')); return isFinite(v)?v:NaN; }
+function parseReceipt(text){
+  const t=String(text||'').replace(/\u00a0/g,' '); const low=t.toLowerCase(); const out={};
+  const NUM='(\\d{1,3}(?:[ \\u00a0]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
+  const keys=['до\\s*сплати','сума\\s*(?:до\\s*сплати|платежу|оплати|переказу|операції)','разом\\s*(?:до\\s*сплати)?','всього','усього','сплачено','сума','итого','к\\s*оплате','total','amount'];
+  for(const k of keys){
+    const re=new RegExp(k+'[^\\d\\n]{0,30}'+NUM,'i'); const m=t.match(re);
+    if(m){ const v=parseNum(m[1]); if(v>0&&v<1e7){ out.amount=v; break; } }
+  }
+  if(!out.amount){
+    const cands=[...t.matchAll(new RegExp(NUM+'\\s*(?:грн|uah|₴)','gi'))].map(m=>parseNum(m[1])).filter(v=>v>0&&v<1e7);
+    if(cands.length) out.amount=Math.max(...cands);
+  }
+  let d=t.match(/\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2}|\d{2})\b/);
+  if(d){ let [,dd,mm,yy]=d; if(yy.length===2) yy='20'+yy; if(+mm>=1&&+mm<=12&&+dd>=1&&+dd<=31) out.date=`${yy}-${pad(+mm)}-${pad(+dd)}`; }
+  if(!out.date){ d=t.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/); if(d) out.date=`${d[1]}-${d[2]}-${d[3]}`; }
+  if(!out.date){ d=low.match(/\b(\d{1,2})\s+([а-яіїєґ]+)\s+(20\d{2})/); if(d){ const mi=MONTH_ROOTS.findIndex(r=>d[2].startsWith(r)); if(mi>=0) out.date=`${d[3]}-${pad(mi+1)}-${pad(+d[1])}`; } }
+  const CATS=[['Оренда',/оренд|аренд/],['Комунальні послуги',/комунал|електро|енерг|обленерго|yasno|ясно|водоканал|водопостач|\bвода\b|газ|тепло|опален|утриман|вивезен|смітт|осбб/],
+    ['Податки',/податок|податк|єдиний внесок|єсв|\bєп\b|дпс|казначейств/],['Реклама',/реклам|meta platforms|facebook|instagram ads|google ads|таргет/],
+    ['Сервіси / підписки',/zoom|google workspace|підписк|subscription|інтернет|київстар|kyivstar|lifecell|vodafone|воля|тріолан|хостинг|netlify/],
+    ['Супервізія',/супервіз/],['Навчання',/навчан|курс|семінар|тренінг|конференц/]];
+  for(const [c,re] of CATS) if(re.test(low)){ out.cat=c; break; }
+  const pay=t.match(/(?:отримувач|одержувач|получатель|recipient|призначення платежу|призначення)[:\s]+([^\n]{3,80})/i);
+  if(pay) out.note=pay[1].trim().replace(/\s{2,}/g,' ');
+  return out;
+}
+
+/* ---------------- Excel export ---------------- */
+async function exportExcel(month){
+  try{ toast('Готую Excel…'); await loadScript(LIBS.xlsx); }catch(e){ return toast('Не вдалося завантажити Excel-модуль: '+e.message); }
+  const inM=d=>!month||(d||'').startsWith(month);
+  const wb=XLSX.utils.book_new();
+  const add=(name,rows,widths)=>{ const ws=XLSX.utils.aoa_to_sheet(rows); ws['!cols']=(widths||rows[0].map(()=>16)).map(w=>({wch:w})); if(rows.length>1) ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length-1,c:rows[0].length-1}})}; XLSX.utils.book_append_sheet(wb,ws,name); };
+  const T=teamStats(month);
+  add('Фахівці',[['Фахівець','Ставка','Проведено сесій','Клієнтів','Дохід від сесій, грн','Фахівцю, грн','Центру, грн','Виплачено, грн','До виплати, грн'],
+    ...T.map(r=>[r.x.name,ruleText(r.x),r.done,r.clients,r.rev,r.pay,r.center,r.paid,r.toPay]),
+    ['Разом','',T.reduce((a,r)=>a+r.done,0),'',T.reduce((a,r)=>a+r.rev,0),T.reduce((a,r)=>a+r.pay,0),T.reduce((a,r)=>a+r.center,0),T.reduce((a,r)=>a+r.paid,0),T.reduce((a,r)=>a+r.toPay,0)]],[24,20,14,10,18,14,14,14,14]);
+  add('Сесії',[['Дата','Час','Код клієнта','Клієнт','Фахівець','Послуга','Статус','Пакет','Вартість, грн','Фахівцю, грн','Центру, грн','Оплачено'],
+    ...db.sessions.filter(s=>inM(s.date)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(s=>{const v=sessionValue(s),pp=billable(s)?sessionPayout(s):0;
+      return [s.date,s.time,client(s.clientId)?.code||'',cname(s.clientId),spec(sessSpec(s))?.name||'',service(s.serviceId)?.name||'',SESSION_ST[s.status]?.t,s.packageId?'так':'',v,pp,billable(s)?v-pp:0,s.packageId?'пакет':(s.paid?'так':'ні')];})],[11,7,11,22,22,26,14,7,12,12,12,9]);
+  add('Доходи',[['Дата','Клієнт / покупець','Категорія','Сума, грн'],...incomes().filter(i=>inM(i.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(i=>[i.date,i.who||'',i.cat,i.amount])],[11,26,34,12]);
+  add('Витрати',[['Дата','Категорія','Фахівець','Сума, грн','Коментар','Квитанція','Щомісячна'],...db.expenses.filter(e=>inM(e.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(e=>[e.date,e.cat,e.specialistId?(spec(e.specialistId)?.name||''):'',+e.amount,e.note||'',e.fileId?'є':'',e.recurring?'так':''])],[11,22,22,12,40,10,10]);
+  const inc=incomes().filter(i=>inM(i.date)).reduce((a,i)=>a+i.amount,0), ex=db.expenses.filter(e=>inM(e.date)).reduce((a,e)=>a+ +e.amount,0);
+  const byCat={}; db.expenses.filter(e=>inM(e.date)).forEach(e=>byCat[e.cat]=(byCat[e.cat]||0)+ +e.amount);
+  add('Підсумок',[['Показник','Сума, грн'],['Період',month?MONTHS_N[+month.slice(5)-1]+' '+month.slice(0,4):'Весь час'],['Дохід',inc],['Витрати',ex],['Чистий дохід',inc-ex],[''],['Витрати за категоріями',''],...Object.entries(byCat).sort((a,b)=>b[1]-a[1])],[28,14]);
+  add('Клієнти',[['Код','Імʼя','Статус','Фахівець','Телефон','Telegram','Instagram','Email','Джерело','Кампанія','Дата звернення','Запит','Проведено сесій','Сплачено, грн','Борг, грн'],
+    ...db.clients.slice().sort((a,b)=>String(a.code).localeCompare(String(b.code))).map(c=>{const x=clientStats(c.id); return [c.code||'',c.name,STATUSES[c.status]?.t||'',spec(c.specialistId)?.name||'',c.phone||'',c.tg||'',c.ig||'',c.email||'',c.source||'',c.campaign||'',c.created||'',c.request||'',x.count,x.paid,x.debt];})],[9,22,14,22,16,16,16,20,22,22,12,40,10,12,10]);
+  XLSX.writeFile(wb,`CRM-${month||'усі-дані'}-${today()}.xlsx`);
 }
 
 /* ---------------- leads from the site ---------------- */
@@ -368,7 +517,8 @@ function linkBuilder(){
 }
 function updateLink(){
   const o=$('#ubOut'); if(!o) return;
-  const slug=v=>v.trim().toLowerCase().replace(/\s+/g,'_').replace(/[^\p{L}\p{N}_-]/gu,'');
+  const TR={а:'a',б:'b',в:'v',г:'h',ґ:'g',д:'d',е:'e',є:'ie',ж:'zh',з:'z',и:'y',і:'i',ї:'i',й:'i',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',ь:'',ю:'iu',я:'ia',ы:'y',э:'e',ё:'io',ъ:''};
+  const slug=v=>[...v.trim().toLowerCase()].map(ch=>TR[ch]??ch).join('').replace(/\s+/g,'_').replace(/[^a-z0-9_-]/g,'');
   const base=siteBase()||'https://ваш-сайт.netlify.app';
   const q=new URLSearchParams({utm_source:$('#ubSrc').value,utm_medium:$('#ubMed').value});
   const c=slug($('#ubCamp').value), ct=slug($('#ubCont').value); if(c) q.set('utm_campaign',c); if(ct) q.set('utm_content',ct);
@@ -413,9 +563,10 @@ const VIEWS = [
   {id:'clients', t:'Клієнти',      ic:'☺'},
   {id:'leads',   t:'Заявки',       ic:'✉'},
   {id:'money',   t:'Фінанси',      ic:'₴'},
+  {id:'team',    t:'Фахівці',      ic:'✦'},
   {id:'settings',t:'Налаштування', ic:'⚙'},
 ];
-let state = {view:'dash', week:monday(today()), cFilter:'clients', rPeriod:'90', cSearch:'', month:today().slice(0,7)};
+let state = {spFilter:'', view:'dash', week:monday(today()), cFilter:'clients', rPeriod:'90', cSearch:'', month:today().slice(0,7)};
 function go(v){ state.view=v; render(); window.scrollTo(0,0); }
 function renderNav(){
   const leads=db.clients.filter(c=>c.status==='new').length;
@@ -429,6 +580,7 @@ function render(){ renderNav(); $('#main').innerHTML = (VIEWS_R[state.view]||VIE
 
 /* ================== VIEWS ================== */
 const VIEWS_R = {};
+function specFilter(){ return multiSpec()?`<select class="inp" id="spFilter"><option value="">Усі фахівці</option>${db.specialists.map(x=>opt(x.id,x.name,state.spFilter)).join('')}</select>`:''; }
 
 /* ---- Dashboard ---- */
 VIEWS_R.dash = () => {
@@ -480,15 +632,16 @@ VIEWS_R.cal = () => {
   const wk=db.sessions.filter(s=>s.date>=w&&s.date<=end);
   const doneW=wk.filter(s=>s.status==='done').length, planW=wk.filter(s=>s.status==='plan').length;
   return `<div class="top"><h1>Розклад</h1><div class="sp"></div>
+    ${specFilter()}
     <button class="btn ghost sm" data-act="weekShift" data-n="-7">←</button>
     <button class="btn ghost sm" data-act="weekToday">Сьогодні</button>
     <button class="btn ghost sm" data-act="weekShift" data-n="7">→</button>
     <button class="btn" data-act="newSession">+ Сесія</button></div>
   <div style="margin:-12px 0 16px" class="muted"><span style="font-family:var(--serif);font-size:22px;color:var(--dark)">${title}</span> &nbsp;·&nbsp; ${plural(planW,'запланована','заплановані','запланованих')}, ${plural(doneW,'проведена','проведені','проведених')}</div>
   <div class="week">${days.map(d=>{
-    const ss=db.sessions.filter(s=>s.date===d).sort((a,b)=>a.time.localeCompare(b.time));
+    const ss=db.sessions.filter(s=>s.date===d&&(!state.spFilter||sessSpec(s)===state.spFilter)).sort((a,b)=>a.time.localeCompare(b.time));
     return `<div class="day ${d===t?'today':''}"><div class="day-h"><span class="w">${WD[parse(d).getDay()]}</span><span class="d">${parse(d).getDate()}</span></div>
-      ${ss.map(s=>`<div class="ev ${s.status}" data-act="editSession" data-id="${s.id}"><b>${esc(s.time)}</b> ${esc(cname(s.clientId))}<div class="sub">${esc(service(s.serviceId)?.name||'')}${s.packageId?' · пакет':''}${sessionDebt(s)?' · <span style="color:var(--bad)">не оплачено</span>':''}</div></div>`).join('')}
+      ${ss.map(s=>`<div class="ev ${s.status}" data-act="editSession" data-id="${s.id}"><b>${esc(s.time)}</b> ${esc(cname(s.clientId))}<div class="sub">${multiSpec()?esc((spec(sessSpec(s))?.name||'').split(' ')[0])+' · ':''}${esc(service(s.serviceId)?.name||'')}${s.packageId?' · пакет':''}${sessionDebt(s)?' · <span style="color:var(--bad)">не оплачено</span>':''}</div></div>`).join('')}
       <button class="add" data-act="newSession" data-date="${d}">+</button></div>`;}).join('')}</div>`;
 };
 
@@ -500,15 +653,17 @@ VIEWS_R.clients = () => {
     if(f==='lead' && !['new','contact'].includes(c.status)) return false;
     if(f==='clients' && !CLIENT_ST.includes(c.status)) return false;
     if(!['all','lead','clients'].includes(f) && c.status!==f) return false;
-    if(q && !(c.name+' '+(c.phone||'')+' '+(c.tg||'')+' '+(c.ig||'')+' '+(c.request||'')).toLowerCase().includes(q)) return false;
+    if(state.spFilter && c.specialistId!==state.spFilter) return false;
+    if(q && !(c.name+' '+(c.code||'')+' '+(c.phone||'')+' '+(c.tg||'')+' '+(c.ig||'')+' '+(c.request||'')).toLowerCase().includes(q)) return false;
     return true;
   }).sort((a,b)=>a.name.localeCompare(b.name,'uk'));
-  return `<div class="top"><h1>Клієнти</h1><span class="muted">${db.clients.length}</span><div class="sp"></div><button class="btn ghost" data-act="exportCSV">Експорт CSV</button><button class="btn" data-act="newClient">+ Клієнт</button></div>
-  <div class="filters"><input class="inp" id="cSearch" placeholder="Пошук: імʼя, телефон, запит…" value="${esc(state.cSearch)}" style="min-width:260px">
+  return `<div class="top"><h1>Клієнти</h1><span class="muted">${db.clients.length}</span><div class="sp"></div><button class="btn ghost" data-act="excelAll">⤓ Excel</button><button class="btn" data-act="newClient">+ Клієнт</button></div>
+  <div class="filters"><input class="inp" id="cSearch" placeholder="Пошук: імʼя, код, телефон, запит…" value="${esc(state.cSearch)}" style="min-width:260px">${specFilter()}
     <div class="chips">${Object.entries(groups).map(([k,v])=>`<button class="chip ${f===k?'on':''}" data-act="cFilter" data-f="${k}">${v}</button>`).join('')}</div></div>
-  <div class="card" style="padding:6px 12px;overflow-x:auto">${list.length?`<table class="tbl"><thead><tr><th>Клієнт</th><th>Статус</th><th class="hide-m">Контакт</th><th class="hide-m">Сесій</th><th>Наступна</th><th class="num">Борг</th></tr></thead><tbody>
+  <div class="card" style="padding:6px 12px;overflow-x:auto">${list.length?`<table class="tbl"><thead><tr><th>Код</th><th>Клієнт</th><th>Статус</th><th class="hide-m">Контакт</th><th class="hide-m">Сесій</th><th>Наступна</th><th class="num">Борг</th></tr></thead><tbody>
     ${list.map(c=>{const st=clientStats(c.id);const ap=activePackage(c.id);return `<tr class="click" data-act="openClient" data-id="${c.id}">
-      <td><div style="font-weight:400">${esc(c.name)}</div><div class="sub">${esc((c.request||'').slice(0,60))}</div></td>
+      <td class="sub" style="white-space:nowrap">${esc(c.code||'')}</td>
+      <td><div style="font-weight:400">${esc(c.name)}</div><div class="sub">${multiSpec()&&c.specialistId?esc(spec(c.specialistId)?.name||'')+' · ':''}${esc((c.request||'').slice(0,60))}</div></td>
       <td>${pill(STATUSES[c.status]?.t||c.status,STATUSES[c.status]?.c)}</td>
       <td class="hide-m sub">${esc(c.tg||c.phone||c.ig||'—')}</td>
       <td class="hide-m">${st.count}${ap?` <span class="sub">· пакет ${pkgUsed(ap)}/${ap.sessions}</span>`:''}</td>
@@ -554,7 +709,7 @@ VIEWS_R.money = () => {
     <button class="btn ghost sm" data-act="setMonth" data-m="${shiftM(-1)}">←</button>
     <span style="font-family:var(--serif);font-size:22px;min-width:150px;text-align:center">${MONTHS_N[mo-1]} ${y}</span>
     <button class="btn ghost sm" data-act="setMonth" data-m="${shiftM(1)}">→</button>
-    <button class="btn ghost" data-act="newSale">+ Продаж</button><button class="btn ghost" data-act="newExpense">+ Витрата</button></div>
+    <button class="btn ghost" data-act="excelMonth" data-m="${m}">⤓ Excel</button><button class="btn ghost" data-act="newSale">+ Продаж</button><button class="btn" data-act="newExpense">+ Витрата</button></div>
   <div class="grid g4" style="margin-bottom:18px">
     <div class="card stat"><div class="lbl">Дохід</div><div class="val">${money(sInc)}</div><div class="hint">${plural(inc.length,'надходження','надходження','надходжень')}</div></div>
     <div class="card stat"><div class="lbl">Витрати</div><div class="val">${money(sExp)}</div></div>
@@ -567,8 +722,43 @@ VIEWS_R.money = () => {
   </div>
   <div class="grid g2">
     <div class="card"><h3>Надходження</h3>${inc.map(i=>`<div class="row"><div class="sub" style="min-width:64px">${fmtDate(i.date)}</div><div class="grow">${esc(i.who||'')}<div class="sub">${esc(i.cat)}</div></div><div class="num" style="color:var(--ok)">+${money(i.amount)}</div>${i.kind==='sale'?`<button class="btn ghost sm" data-act="editSale" data-id="${i.id}">✎</button>`:''}</div>`).join('')||'<div class="empty">Немає</div>'}</div>
-    <div class="card"><h3>Витрати</h3>${exp.map(e=>`<div class="row"><div class="sub" style="min-width:64px">${fmtDate(e.date)}</div><div class="grow">${esc(e.cat)}<div class="sub">${esc(e.note||'')}</div></div><div class="num">−${money(e.amount)}</div><button class="btn ghost sm" data-act="editExpense" data-id="${e.id}">✎</button></div>`).join('')||'<div class="empty">Немає</div>'}</div>
-  </div>`;
+    <div class="card"><h3>Витрати<span class="sp"></span>${recurringMissing(m).length?`<button class="btn ghost sm" data-act="addRecurring" data-m="${m}">+ Щомісячні (${recurringMissing(m).length})</button>`:''}</h3>
+      <label class="drop" id="dropZone" style="display:block;border:1.5px dashed var(--c4);border-radius:6px;padding:12px;text-align:center;color:var(--light);cursor:pointer;margin-bottom:10px">📎 Перетягніть сюди квитанції (фото або PDF) або натисніть, щоб вибрати. Суму й дату буде заповнено автоматично.<input type="file" id="bulkFiles" accept="image/*,application/pdf" multiple hidden></label>
+      ${exp.map(e=>`<div class="row"><div class="sub" style="min-width:64px">${fmtDate(e.date)}</div><div class="grow">${esc(e.cat)}${e.specialistId&&e.cat===PAYOUT_CAT?' · '+esc(spec(e.specialistId)?.name||''):''} ${e.check?pill('перевірте','warn'):''}${e.recurring?' <span class="sub">↻</span>':''}<div class="sub">${esc(e.note||'')}</div></div>${e.fileId?`<a href="#" data-act="viewFile" data-id="${esc(e.fileId)}" title="Квитанція">📎</a>`:''}<div class="num">−${money(e.amount)}</div><button class="btn ghost sm" data-act="editExpense" data-id="${e.id}">✎</button></div>`).join('')||'<div class="empty">Немає</div>'}</div>
+  </div>
+  ${(()=>{ const bc={}; exp.forEach(e=>bc[e.cat]=(bc[e.cat]||0)+ +e.amount); const en=Object.entries(bc).sort((a,b)=>b[1]-a[1]); return en.length?`<div class="card" style="margin-top:18px"><h3>Витрати за категоріями</h3>${en.map(([k,v])=>`<div class="row"><div class="grow">${esc(k)}<div style="height:4px;background:var(--c2);border-radius:2px;margin-top:5px"><div style="height:4px;background:var(--c1);border-radius:2px;width:${v/sExp*100}%"></div></div></div><div class="num">${money(v)}</div></div>`).join('')}</div>`:''; })()}`;
+};
+
+function recurringMissing(m){
+  const prev=db.expenses.filter(e=>e.recurring&&e.date<m+'-01');
+  const latest={}; prev.forEach(e=>{ const k=e.cat+'|'+(e.note||'')+'|'+(e.specialistId||''); if(!latest[k]||latest[k].date<e.date) latest[k]=e; });
+  return Object.values(latest).filter(e=>!db.expenses.some(x=>x.date.startsWith(m)&&x.cat===e.cat&&(x.note||'')===(e.note||'')&&(x.specialistId||'')===(e.specialistId||'')));
+}
+
+/* ---- Team (specialists) ---- */
+VIEWS_R.team = () => {
+  const m=state.month; const [y,mo]=m.split('-').map(Number);
+  const shiftM=n=>{const d=new Date(y,mo-1+n,1);return d.getFullYear()+'-'+pad(d.getMonth()+1);};
+  const T=teamStats(m); const S=k=>T.reduce((a,r)=>a+r[k],0);
+  return `<div class="top"><h1>Фахівці</h1><div class="sp"></div>
+    <button class="btn ghost sm" data-act="setMonth" data-m="${shiftM(-1)}">←</button>
+    <span style="font-family:var(--serif);font-size:22px;min-width:150px;text-align:center">${MONTHS_N[mo-1]} ${y}</span>
+    <button class="btn ghost sm" data-act="setMonth" data-m="${shiftM(1)}">→</button>
+    <button class="btn ghost" data-act="excelMonth" data-m="${m}">⤓ Excel</button><button class="btn" data-act="newSpec">+ Фахівець</button></div>
+  <div class="grid g4" style="margin-bottom:18px">
+    <div class="card stat"><div class="lbl">Дохід від сесій</div><div class="val">${money(S('rev'))}</div><div class="hint">${plural(S('done'),'сесія','сесії','сесій')}</div></div>
+    <div class="card stat"><div class="lbl">Фахівцям</div><div class="val">${money(S('pay'))}</div><div class="hint">нараховано</div></div>
+    <div class="card stat"><div class="lbl">Центру</div><div class="val" style="color:var(--ok)">${money(S('center'))}</div><div class="hint">${S('rev')?Math.round(S('center')/S('rev')*100)+'% від доходу':''}</div></div>
+    <div class="card stat"><div class="lbl">До виплати</div><div class="val" style="color:${S('toPay')>0?'var(--bad)':'inherit'}">${money(S('toPay'))}</div><div class="hint">виплачено ${money(S('paid'))}</div></div>
+  </div>
+  <div class="card" style="padding:6px 12px;overflow-x:auto;margin-bottom:18px"><table class="tbl"><thead><tr><th>Фахівець</th><th class="num">Сесій</th><th class="num">Клієнтів</th><th class="num">Дохід</th><th class="num">Фахівцю</th><th class="num">Центру</th><th style="min-width:120px">Розподіл</th><th class="num">До виплати</th><th></th></tr></thead><tbody>
+    ${T.map(r=>`<tr><td><div style="font-weight:400;cursor:pointer" data-act="editSpec" data-id="${r.x.id}">${esc(r.x.name)}${r.x.active===false?' <span class="sub">(не працює)</span>':''}</div><div class="sub">${esc(r.x.role||'')} · ${ruleText(r.x)}</div></td>
+      <td class="num">${r.done}${r.planned?` <span class="sub">+${r.planned}</span>`:''}</td><td class="num">${r.clients}</td><td class="num">${money(r.rev)}</td><td class="num">${money(r.pay)}</td><td class="num" style="color:var(--ok)">${money(r.center)}</td>
+      <td>${r.rev?`<div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--c2)" title="фахівцю ${Math.round(r.pay/r.rev*100)}% · центру ${Math.round(r.center/r.rev*100)}%"><div style="width:${r.pay/r.rev*100}%;background:var(--c1)"></div><div style="flex:1;background:var(--c3)"></div></div>`:''}</td>
+      <td class="num" style="color:${r.toPay>0?'var(--bad)':'var(--light)'}">${r.toPay?money(r.toPay):'—'}</td>
+      <td style="white-space:nowrap">${r.toPay>0?`<button class="btn sm" data-act="payoutSpec" data-id="${r.x.id}" data-amount="${r.toPay}">Виплатити</button> `:''}<button class="btn ghost sm" data-act="editSpec" data-id="${r.x.id}">✎</button></td></tr>`).join('')}
+  </tbody></table></div>
+  <div class="sub">Сірий — частка фахівця, коричневий — частка центру. Враховуються проведені сесії та неявки. Сесії з пакета рахуються як ціна пакета, поділена на кількість сесій. Виплати записуються у витрати з категорією «${PAYOUT_CAT}».</div>`;
 };
 
 /* ---- Settings ---- */
@@ -583,6 +773,10 @@ VIEWS_R.settings = () => {
     <div class="card"><h3>Послуги та ціни<span class="sp"></span><button class="btn ghost sm" data-act="addTpl" data-kind="services">+ Додати</button></h3>${list(db.services,'services','dur')}</div>
     <div class="card"><h3>Пакети сесій<span class="sp"></span><button class="btn ghost sm" data-act="addTpl" data-kind="pkgTpl">+ Додати</button></h3>${list(db.pkgTpl,'pkgTpl','sess')}</div>
     <div class="card"><h3>Продукти (матеріали, марафон)<span class="sp"></span><button class="btn ghost sm" data-act="addTpl" data-kind="products">+ Додати</button></h3>${list(db.products,'products')}</div>
+    <div class="card"><h3>Коди клієнтів</h3>
+      <p class="muted" style="margin-bottom:12px">Кожен клієнт автоматично отримує код (наприклад, ${esc(db.settings.codePrefix)}0001). Код видно в списку й картці, за ним можна шукати. Код можна змінити вручну в картці.</p>
+      <div style="display:flex;gap:8px;align-items:center"><span class="sub">Префікс:</span><input class="inp" id="codePrefix" value="${esc(db.settings.codePrefix)}" style="width:90px"><button class="btn ghost sm" data-act="savePrefix">Зберегти</button></div>
+    </div>
     <div class="card"><h3>Звʼязок із сайтом</h3>
       <p class="muted" style="margin-bottom:12px">Заявки з форми на сайті потрапляють сюди автоматично разом із джерелом реклами. Пароль — це змінна <b>CRM_KEY</b>, яку ви задаєте в Netlify. ${location.protocol.startsWith('http')&&!/claude/.test(location.hostname)?'Якщо CRM відкрита на вашому сайті (/crm/), адресу можна не вказувати.':''}</p>
       <div class="form" style="grid-template-columns:1fr">
@@ -621,7 +815,9 @@ function clientForm(id,preset={},o={}){
   ${o.hint?`<div class="note" style="margin:-6px 0 16px;background:var(--warnbg)">${esc(o.hint)}</div>`:''}
   ${pr?`<div class="sub" style="margin:-6px 0 14px">З форми на сайті: ${esc([c.pref.service,c.pref.days&&'дні: '+c.pref.days,c.pref.times&&'час: '+c.pref.times,c.contactRaw&&'контакт: '+c.contactRaw].filter(Boolean).join(' · '))}</div>`:''}
   <div class="form">
-    <div class="full"><label>Імʼя *</label><input name="name" value="${esc(c.name)}"></div>
+    <div><label>Імʼя *</label><input name="name" value="${esc(c.name)}"></div>
+    <div><label>Код клієнта</label><input name="code" value="${esc(c.code||'')}" placeholder="${esc(nextCode())} (автоматично)"></div>
+    ${multiSpec()?`<div class="full"><label>Фахівець</label><select name="specialistId"><option value="">— не призначено —</option>${activeSpecs(c.specialistId).map(x=>opt(x.id,x.name,c.specialistId)).join('')}</select></div>`:''}
     <div><label>Телефон</label><input name="phone" value="${esc(c.phone)}" placeholder="+380…"></div>
     <div><label>Telegram</label><input name="tg" value="${esc(c.tg)}" placeholder="@username"></div>
     <div><label>Instagram</label><input name="ig" value="${esc(c.ig)}"></div>
@@ -656,8 +852,8 @@ function clientCard(id){
       ${p.paid?pill('Оплачено','ok'):`<button class="btn sm" data-act="payPackage" data-id="${p.id}">Оплачено</button>`}<button class="btn ghost sm" data-act="editPackage" data-id="${p.id}">✎</button></div>`;}).join('')||'<div class="empty">Пакетів немає</div>';
   if(cardTab==='info') body = `<dl class="kv"><dt>Статус</dt><dd>${pill(STATUSES[c.status]?.t,STATUSES[c.status]?.c)}</dd><dt>Контакти</dt><dd>${contacts||'—'}</dd><dt>Джерело</dt><dd>${esc(c.source||'—')}</dd>${c.campaign?`<dt>Реклама / кампанія</dt><dd>${esc(c.campaign)}</dd>`:''}${c.attr?`<dt>Мітки з сайту</dt><dd class="sub">${esc(attrLine(c.attr))}</dd>`:''}${c.pref?`<dt>Побажання з форми</dt><dd>${esc([c.pref.service,c.pref.days&&'дні: '+c.pref.days,c.pref.times&&'час: '+c.pref.times].filter(Boolean).join(' · '))}</dd>`:''}<dt>Звернення</dt><dd>${fmtDate(c.created)||'—'}</dd>${c.birthday?`<dt>Дата народження</dt><dd>${fmtDate(c.birthday)}</dd>`:''}<dt>Запит</dt><dd>${c.request?`<div class="note">${esc(c.request)}</div>`:'—'}</dd><dt>Нотатки</dt><dd>${c.notes?`<div class="note">${esc(c.notes)}</div>`:'—'}</dd></dl>`;
   if(cardTab==='sales') body = sl.map(s=>`<div class="row"><div class="sub" style="min-width:80px">${fmtDate(s.date)}</div><div class="grow">${esc(s.product)}</div><div class="num">${money(s.price)}</div><button class="btn ghost sm" data-act="editSale" data-id="${s.id}">✎</button></div>`).join('')||'<div class="empty">Покупок немає</div>';
-  openModal(`<h2>${esc(c.name)} ${pill(STATUSES[c.status]?.t,STATUSES[c.status]?.c)}<span class="sp"></span><button class="btn ghost sm" data-act="editClient" data-id="${id}">Редагувати</button><button class="x" data-act="close">×</button></h2>
-  <div class="muted" style="margin:-10px 0 16px">${contacts||'Контакти не вказані'}</div>
+  openModal(`<h2>${esc(c.name)} ${pill(STATUSES[c.status]?.t,STATUSES[c.status]?.c)} ${c.code?pill(c.code,''):''}<span class="sp"></span><button class="btn ghost sm" data-act="editClient" data-id="${id}">Редагувати</button><button class="x" data-act="close">×</button></h2>
+  <div class="muted" style="margin:-10px 0 16px">${contacts||'Контакти не вказані'}${multiSpec()&&c.specialistId?' · фахівець: '+esc(spec(c.specialistId)?.name||''):''}</div>
   <div class="grid g4" style="margin-bottom:18px;gap:10px">
     <div class="card stat" style="padding:12px 14px"><div class="lbl">Сесій</div><div class="val" style="font-size:26px">${st.count}</div></div>
     <div class="card stat" style="padding:12px 14px"><div class="lbl">Наступна</div><div class="val" style="font-size:20px">${st.next?fmtDate(st.next.date)+', '+esc(st.next.time):'—'}</div></div>
@@ -671,8 +867,9 @@ function clientCard(id){
 
 /* ---- Session form ---- */
 function sessionForm(id,preset={}){
-  const s=id?db.sessions.find(x=>x.id===id):Object.assign({date:today(),time:'10:00',serviceId:'ind',status:'plan',format:FORMATS[0],paid:false},preset);
-  if(!id && (s.price===undefined||s.price==='')) s.price=service(s.serviceId)?.price||0;
+  const s=id?Object.assign({},db.sessions.find(x=>x.id===id),preset):Object.assign({date:today(),time:'10:00',serviceId:'ind',status:'plan',format:FORMATS[0],paid:false},preset);
+  if(!s.specialistId) s.specialistId=(s.clientId&&client(s.clientId)?.specialistId)||(id?sessSpec(s):defaultSpec()?.id);
+  if(!id && (s.price===undefined||s.price==='')) s.price=specPrice(s.specialistId,s.serviceId);
   if(!id && s.clientId && s.packageId===undefined){ const ap=activePackage(s.clientId); s.packageId=ap?ap.id:''; if(ap) s.price=0; }
   const pk=s.clientId?db.packages.filter(p=>p.clientId===s.clientId):[];
   const clientsSorted=db.clients.filter(c=>c.status!=='lost'||c.id===s.clientId).sort((a,b)=>a.name.localeCompare(b.name,'uk'));
@@ -686,14 +883,22 @@ function sessionForm(id,preset={}){
     <div><label>Формат</label><select name="format">${FORMATS.map(f=>opt(f,f,s.format)).join('')}</select></div>
     <div><label>Пакет</label><select name="packageId" id="fPkg"><option value="">Без пакета (разова оплата)</option>${pk.map(p=>opt(p.id,`«${p.name}» (${pkgUsed(p)}/${p.sessions})`,s.packageId)).join('')}</select></div>
     <div><label>Вартість, грн</label><input type="number" name="price" id="fPrice" value="${esc(s.price)}"></div>
+    <div><label>Фахівець</label><select name="specialistId" id="fSpec">${activeSpecs(s.specialistId).map(x=>opt(x.id,x.name,s.specialistId)).join('')}</select></div>
+    <div><label>Виплата фахівцю, грн</label><input type="number" name="payout" id="fPay" value="${esc((s.payoutManual||(id&&s.payout!==undefined))?s.payout:payoutCalc(s.specialistId,s.packageId?sessionValue(s):s.price))}" ${s.payoutManual?'data-touched="1"':''}><input type="hidden" name="payoutManual" id="fPayM" value="${s.payoutManual?'1':''}"><div class="sub" id="fPayHint" style="margin-top:3px"></div></div>
     <div><label>Статус</label><select name="status">${Object.entries(SESSION_ST).map(([k,v])=>opt(k,v.t,s.status)).join('')}</select></div>
     <div style="display:flex;align-items:flex-end;padding-bottom:8px"><label class="check"><input type="checkbox" name="paid" ${s.paid?'checked':''}> Оплачено</label></div>
     <div class="full"><label>Нотатки після сесії (конфіденційно)</label><textarea name="note" style="min-height:120px" placeholder="Теми, інсайти, домашнє завдання, що взяти в наступну сесію…">${esc(s.note)}</textarea></div>
   </div>
   <div class="actions">${id?`<button class="btn danger" data-act="delSession" data-id="${id}">Видалити</button>`:''}<span class="sp"></span>${id&&s.clientId?`<button class="btn ghost" data-act="openClient" data-id="${s.clientId}">Картка клієнта</button>`:''}<button class="btn ghost" data-act="close">Скасувати</button><button class="btn" data-act="saveSession" data-id="${id||''}">Зберегти</button></div>`);
-  $('#fService').onchange=e=>{ if(!$('#fPkg').value) $('#fPrice').value=service(e.target.value)?.price||0; };
-  $('#fClient').onchange=e=>{ const f=formData(); sessionForm(id,Object.assign(f,{clientId:e.target.value,packageId:undefined,price:f.price})); };
-  $('#fPkg').onchange=e=>{ $('#fPrice').value = e.target.value?0:(service($('#fService').value)?.price||0); };
+  const val=()=>{ const pid=$('#fPkg').value; if(pid){ const p=db.packages.find(z=>z.id===pid); return p?Math.round(p.price/Math.max(1,p.sessions)):0; } return +$('#fPrice').value||0; };
+  const recalc=(init)=>{ const sp=spec($('#fSpec').value); const v=val(); if(!$('#fPay').dataset.touched && !(init===true&&id&&s.payout!==undefined)) $('#fPay').value=payoutCalc(sp?.id,v);
+    $('#fPayHint').textContent=sp?`Ставка: ${ruleText(sp)}${$('#fPkg').value?` · сесія в пакеті ≈ ${money(v)}`:''} · центру: ${money(v-(+$('#fPay').value||0))}`:''; };
+  const repriced=()=>{ if(!$('#fPkg').value) $('#fPrice').value=specPrice($('#fSpec').value,$('#fService').value); delete $('#fPay').dataset.touched; $('#fPayM').value=''; recalc(); };
+  $('#fService').onchange=repriced; $('#fSpec').onchange=repriced;
+  $('#fPrice').oninput=()=>recalc(); $('#fPay').addEventListener('input',()=>setTimeout(()=>recalc()));
+  $('#fClient').onchange=e=>{ const f=formData(); sessionForm(id,Object.assign(f,{clientId:e.target.value,packageId:undefined,specialistId:'',price:undefined,payout:undefined,payoutManual:false})); };
+  $('#fPkg').onchange=e=>{ $('#fPrice').value = e.target.value?0:specPrice($('#fSpec').value,$('#fService').value); recalc(); };
+  recalc(true);
 }
 
 /* ---- Package form ---- */
@@ -729,16 +934,79 @@ function saleForm(id,cid){
 }
 
 /* ---- Expense form ---- */
-function expenseForm(id){
-  const e=id?db.expenses.find(x=>x.id===id):{date:today(),cat:EXP_CATS[0],amount:''};
+function expenseForm(id,preset={}){
+  const e=id?Object.assign({},db.expenses.find(x=>x.id===id),preset):Object.assign({date:today(),cat:EXP_CATS[0],amount:''},preset);
   openModal(`<h2>${id?'Витрата':'Нова витрата'}<span class="sp"></span><button class="x" data-act="close">×</button></h2>
   <div class="form">
-    <div><label>Категорія</label><select name="cat">${EXP_CATS.map(c=>opt(c,c,e.cat)).join('')}</select></div>
-    <div><label>Сума, грн</label><input type="number" name="amount" value="${esc(e.amount)}"></div>
-    <div><label>Дата</label><input type="date" name="date" value="${esc(e.date)}"></div>
-    <div><label>Коментар</label><input name="note" value="${esc(e.note)}"></div>
+    <div class="full"><label>Квитанція / чек (фото або PDF)</label>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="btn ghost" style="cursor:pointer">📎 ${e.fileId?'Замінити файл':'Додати файл'}<input type="file" id="eFile" accept="image/*,application/pdf" hidden></label>
+      <span id="eFileName" class="sub">${e.fileId?`<a href="#" data-act="viewFile" data-id="${esc(e.fileId)}">переглянути квитанцію</a>`:'суму й дату буде заповнено автоматично'}</span></div>
+      <div id="eOcr" class="sub" style="margin-top:6px"></div>
+      <input type="hidden" name="fileId" id="eFileId" value="${esc(e.fileId||'')}"></div>
+    <div><label>Категорія</label><select name="cat" id="eCat">${EXP_CATS.map(c=>opt(c,c,e.cat)).join('')}${EXP_CATS.includes(e.cat)?'':opt(e.cat,e.cat,e.cat)}</select></div>
+    <div><label>Сума, грн</label><input type="number" name="amount" id="eAmount" value="${esc(e.amount)}"></div>
+    <div id="eSpecRow" class="full" style="${e.cat===PAYOUT_CAT?'':'display:none'}"><label>Кому виплата</label><select name="specialistId">${db.specialists.map(x=>opt(x.id,x.name,e.specialistId)).join('')}</select></div>
+    <div><label>Дата</label><input type="date" name="date" id="eDate" value="${esc(e.date)}"></div>
+    <div><label>Коментар</label><input name="note" id="eNote" value="${esc(e.note)}" placeholder="Напр.: оренда кабінету, грудень"></div>
+    <div class="full"><label class="check"><input type="checkbox" name="recurring" ${e.recurring?'checked':''}> Щомісячна витрата (оренда, комуналка, підписки)</label></div>
   </div>
   <div class="actions">${id?`<button class="btn danger" data-act="delExpense" data-id="${id}">Видалити</button>`:''}<span class="sp"></span><button class="btn ghost" data-act="close">Скасувати</button><button class="btn" data-act="saveExpense" data-id="${id||''}">Зберегти</button></div>`);
+  if(preset._file) attachReceipt(preset._file);
+}
+async function attachReceipt(file){
+  const st=t=>{ const o=$('#eOcr'); if(o) o.textContent=t; };
+  if(!/^image\/|application\/pdf/.test(file.type)) return st('Підходять лише фото (JPG, PNG) або PDF');
+  st('Зберігаю файл…');
+  const {id,blob}=await storeFile(file);
+  if(!$('#eFileId')) return; $('#eFileId').value=id;
+  $('#eFileName').innerHTML=`${esc(file.name)} · <a href="#" data-act="viewFile" data-id="${id}">переглянути</a>`;
+  try{
+    const r=parseReceipt(await receiptText(blob,st)); if(!$('#eAmount')) return;
+    if(r.amount) $('#eAmount').value=r.amount;
+    if(r.date) $('#eDate').value=r.date;
+    if(r.cat){ $('#eCat').value=r.cat; $('#eSpecRow').style.display=r.cat===PAYOUT_CAT?'':'none'; }
+    if(r.note && !$('#eNote').value) $('#eNote').value=r.note;
+    const got=[r.amount&&'сума '+money(r.amount),r.date&&'дата '+fmtDate(r.date),r.cat&&'категорія «'+r.cat+'»'].filter(Boolean);
+    st(got.length?'Розпізнано: '+got.join(', ')+'. Перевірте перед збереженням.':'Не вдалося знайти суму на квитанції. Заповніть поля вручну.');
+  }catch(err){ st('Файл збережено. Автоматично прочитати не вдалося ('+err.message+'), заповніть поля вручну.'); }
+}
+async function receiptFiles(files){
+  if(files.length===1) return expenseForm(null,{_file:files[0]});
+  let n=0;
+  for(const f of files){
+    if(!/^image\/|application\/pdf/.test(f.type)) continue;
+    toast(`Обробляю квитанцію ${++n} з ${files.length}…`);
+    const {id,blob}=await storeFile(f); let r={};
+    try{ r=parseReceipt(await receiptText(blob)); }catch(e){}
+    db.expenses.push({id:uid(),date:r.date||today(),cat:r.cat||'Інше',amount:r.amount||0,note:r.note||f.name,fileId:id,check:true});
+    save();
+  }
+  render(); toast(`Додано ${plural(n,'квитанцію','квитанції','квитанцій')} — перевірте суми`);
+}
+async function viewFile(fid){
+  const f=await FILES.get(fid); if(!f) return toast('Файл не знайдено');
+  const u=URL.createObjectURL(f.blob);
+  const html=`<h2>Квитанція<span class="sp"></span><a class="btn ghost sm" href="${u}" download="${esc(f.name||'receipt')}">⤓ Завантажити</a><button class="x" data-act="closeFile">×</button></h2>
+    ${f.type==='application/pdf'?`<iframe src="${u}" style="width:100%;height:70vh;border:1px solid var(--c4);border-radius:6px"></iframe>`:`<img src="${u}" style="max-width:100%;border-radius:6px;display:block;margin:auto">`}`;
+  const r=$('#askRoot'); r.innerHTML=`<div class="ov" style="z-index:150" data-fileov><div class="modal wide">${html}</div></div>`;
+}
+
+/* ---- Specialist form ---- */
+function specialistForm(id){
+  const x=id?spec(id):{name:'',role:'Психолог(иня)',payType:'percent',payValue:50,prices:{},active:true};
+  openModal(`<h2>${id?'Фахівець':'Новий фахівець'}<span class="sp"></span><button class="x" data-act="close">×</button></h2>
+  <div class="form">
+    <div><label>Імʼя *</label><input name="name" value="${esc(x.name)}"></div>
+    <div><label>Посада / спеціалізація</label><input name="role" value="${esc(x.role)}"></div>
+    <div><label>Телефон / Telegram</label><input name="contact" value="${esc(x.contact)}"></div>
+    <div style="display:flex;align-items:flex-end;padding-bottom:8px"><label class="check"><input type="checkbox" name="active" ${x.active!==false?'checked':''}> Працює зараз</label></div>
+    <div><label>Як рахувати виплату</label><select name="payType">${opt('percent','Відсоток від вартості сесії',x.payType)}${opt('fixed','Фіксована сума за сесію',x.payType)}</select></div>
+    <div><label>Ставка (% або грн)</label><input type="number" name="payValue" value="${esc(x.payValue)}"></div>
+    <div class="full"><label>Ціни цього фахівця (порожньо = базова ціна)</label>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">${db.services.map(sv=>`<div><div class="sub">${esc(sv.name)}</div><input type="number" name="price_${esc(sv.id)}" value="${esc(x.prices?.[sv.id]??'')}" placeholder="${sv.price}"></div>`).join('')}</div></div>
+  </div>
+  <p class="sub" style="margin-top:10px">Зміна ставки діє на нові сесії. У вже збережених сесіях виплату можна виправити вручну.</p>
+  <div class="actions">${id&&id!=='owner'?`<button class="btn danger" data-act="delSpec" data-id="${id}">Видалити</button>`:''}<span class="sp"></span><button class="btn ghost" data-act="close">Скасувати</button><button class="btn" data-act="saveSpec" data-id="${id||''}">Зберегти</button></div>`);
 }
 
 /* ================== ACTIONS ================== */
@@ -752,6 +1020,8 @@ const A = {
   saveClient(el){
     const f=formData(); if(!f.name) return toast('Вкажіть імʼя');
     let id=el.dataset.id;
+    if(f.code && db.clients.some(c=>c.code===f.code && c.id!==id)) return toast('Такий код уже є в іншого клієнта');
+    if(!f.code) f.code=(id&&client(id).code)||nextCode();
     if(id) Object.assign(client(id),f); else { id=uid(); db.clients.push(Object.assign({id},f)); }
     save(); toast('Збережено');
     if(pendingSession){ const p=pendingSession; pendingSession=null; render(); return sessionForm(null,Object.assign(p,{clientId:id})); }
@@ -768,7 +1038,7 @@ const A = {
   quickClient(el,ev){ ev.preventDefault(); pendingSession=formData(); delete pendingSession.clientId; clientForm(null,{status:'booked'}); },
   saveSession(el){
     const f=formData(); if(!f.clientId) return toast('Оберіть клієнта');
-    f.price=+f.price||0; let id=el.dataset.id;
+    f.price=+f.price||0; f.payout=+f.payout||0; f.payoutManual=!!f.payoutManual; let id=el.dataset.id;
     if(f.paid){ const prev=id&&db.sessions.find(s=>s.id===id); f.paidDate=(prev&&prev.paid&&prev.paidDate)||today(); } else f.paidDate='';
     if(id) Object.assign(db.sessions.find(s=>s.id===id),f); else db.sessions.push(Object.assign({id:uid()},f));
     const c=client(f.clientId); if(c && ['new','contact'].includes(c.status)) c.status = f.status==='done'?'active':'booked';
@@ -796,9 +1066,28 @@ const A = {
   async delSale(el){ if(!await ask('Видалити продаж?')) return; db.sales=db.sales.filter(s=>s.id!==el.dataset.id); save(); A.close(); render(); },
   newExpense(){ expenseForm(); }, editExpense(el){ expenseForm(el.dataset.id); },
   saveExpense(el){ const f=formData(); f.amount=+f.amount||0; if(!f.amount) return toast('Вкажіть суму');
+    if(f.cat!==PAYOUT_CAT) delete f.specialistId; f.check=false;
     if(el.dataset.id) Object.assign(db.expenses.find(e=>e.id===el.dataset.id),f); else db.expenses.push(Object.assign({id:uid()},f));
+    save(); closeModal(); render(); toast('Збережено'); filesGC(); },
+  viewFile(el,ev){ ev.preventDefault(); viewFile(el.dataset.id); },
+  closeFile(){ $('#askRoot').innerHTML=''; },
+  addRecurring(el){ const m=el.dataset.m; const list=recurringMissing(m);
+    list.forEach(e=>db.expenses.push({id:uid(),date:m+'-'+pad(Math.min(28,+e.date.slice(8))),cat:e.cat,amount:e.amount,note:e.note||'',specialistId:e.specialistId,recurring:true,check:true}));
+    save(); render(); toast(`Додано ${plural(list.length,'витрату','витрати','витрат')}. Перевірте суми, наприклад комуналку`); },
+  excelMonth(el){ exportExcel(el.dataset.m); }, excelAll(){ exportExcel(null); },
+  newSpec(){ specialistForm(); }, editSpec(el){ specialistForm(el.dataset.id); },
+  saveSpec(el){ const f=formData(); if(!f.name) return toast('Вкажіть імʼя');
+    const x={name:f.name,role:f.role,contact:f.contact,active:f.active,payType:f.payType,payValue:+f.payValue||0,prices:{}};
+    db.services.forEach(sv=>{ const v=f['price_'+sv.id]; if(v!==''&&v!==undefined) x.prices[sv.id]=+v; });
+    if(el.dataset.id) Object.assign(spec(el.dataset.id),x); else db.specialists.push(Object.assign({id:uid()},x));
     save(); closeModal(); render(); toast('Збережено'); },
-  async delExpense(el){ if(!await ask('Видалити витрату?')) return; db.expenses=db.expenses.filter(e=>e.id!==el.dataset.id); save(); closeModal(); render(); },
+  async delSpec(el){ const id=el.dataset.id;
+    if(db.sessions.some(s=>sessSpec(s)===id)){ if(await ask('У цього фахівця є сесії, тому видалити його не можна. Позначити як «не працює»?')){ spec(id).active=false; save(); closeModal(); render(); } return; }
+    if(!await ask('Видалити фахівця?')) return; db.specialists=db.specialists.filter(x=>x.id!==id); db.clients.forEach(c=>{ if(c.specialistId===id) c.specialistId=''; }); save(); closeModal(); render(); },
+  payoutSpec(el){ expenseForm(null,{cat:PAYOUT_CAT,specialistId:el.dataset.id,amount:+el.dataset.amount,date:today(),note:'Виплата за '+MONTHS_N[+state.month.slice(5)-1].toLowerCase()}); },
+  savePrefix(){ const v=$('#codePrefix').value.trim(); if(!v) return toast('Вкажіть префікс'); const old=db.settings.codePrefix; db.settings.codePrefix=v;
+    db.clients.forEach(c=>{ if(c.code&&c.code.startsWith(old)) c.code=v+c.code.slice(old.length); }); save(); render(); toast('Коди оновлено'); },
+  async delExpense(el){ if(!await ask('Видалити витрату?')) return; db.expenses=db.expenses.filter(e=>e.id!==el.dataset.id); save(); closeModal(); render(); filesGC(); },
   moveLead(el){ moveLeadTo(el.dataset.id, el.dataset.to); },
   bookLead(el){ bookLead(el.dataset.id); },
   syncNow(){ syncLeads(true); },
@@ -814,9 +1103,10 @@ const A = {
   async setPin(){ const v=$('#pinNew').value.trim(); if(!/^\d{4,8}$/.test(v)) return toast('PIN — від 4 до 8 цифр'); db.settings.pin=await hash(v); save(); render(); toast('PIN встановлено'); },
   async clearPin(){ if(!await ask('Прибрати PIN?')) return; db.settings.pin=''; save(); render(); },
   lockNow(){ showLock(); },
-  backup(){
+  async backup(){
     db.lastBackup=Date.now(); save();
-    const blob=new Blob([JSON.stringify(db,null,1)],{type:'application/json'});
+    const files={}; try{ for(const k of await FILES.keys()){ const f=await FILES.get(k); files[k]={name:f.name,type:f.type,data:await blobToDataURL(f.blob)}; } }catch(e){}
+    const blob=new Blob([JSON.stringify(Object.assign({},db,{files}))],{type:'application/json'});
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`crm-backup-${today()}.json`; a.click(); URL.revokeObjectURL(a.href);
     renderNav(); toast('Копію завантажено');
   },
@@ -828,12 +1118,13 @@ const A = {
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download=`clients-${today()}.csv`; a.click();
   },
   async demo(){ if(db.clients.length && !await ask('Додати демо-дані до наявних?')) return; addDemo(); save(); render(); toast('Демо-дані додано'); },
-  async wipe(){ if(!await ask('Точно видалити ВСІ дані CRM? Це не можна скасувати.')) return; if(!await ask('Останнє підтвердження: введіть слово ВИДАЛИТИ',{word:'ВИДАЛИТИ'})) return; const pin=db.settings.pin; db=blank(); db.settings.pin=pin; save(); render(); toast('Дані видалено'); },
+  async wipe(){ if(!await ask('Точно видалити ВСІ дані CRM? Це не можна скасувати.')) return; if(!await ask('Останнє підтвердження: введіть слово ВИДАЛИТИ',{word:'ВИДАЛИТИ'})) return; const pin=db.settings.pin; db=blank(); db.settings.pin=pin; save(); filesGC(); render(); toast('Дані видалено'); },
 };
 let pendingSession=null;
 
 document.addEventListener('click',e=>{
   const g=e.target.closest('[data-go]'); if(g){ go(g.dataset.go); return; }
+  if(e.target.matches('[data-fileov]')){ $('#askRoot').innerHTML=''; return; }
   if(e.target.matches('[data-ov]')){ A.close(); return; }
   const el=e.target.closest('[data-act]'); if(!el) return;
   const fn=A[el.dataset.act]; if(fn){ e.stopPropagation(); fn(el,e); }
@@ -841,14 +1132,21 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{ if(e.key==='Escape' && $('#modalRoot').innerHTML) A.close(); });
 document.addEventListener('input',e=>{
   if(/^ub/.test(e.target.id)) updateLink();
+  if(e.target.id==='fPay') e.target.dataset.touched='1', $('#fPayM').value='1';
   if(e.target.id==='cSearch'){ state.cSearch=e.target.value; const pos=e.target.selectionStart; render(); const i=$('#cSearch'); i.focus(); i.setSelectionRange(pos,pos); }
 });
 document.addEventListener('change',e=>{
   const t=e.target;
   if(/^ub/.test(t.id)) updateLink();
+  if(t.id==='spFilter'){ state.spFilter=t.value; render(); }
+  if(t.id==='eCat'){ $('#eSpecRow').style.display=t.value===PAYOUT_CAT?'':'none'; }
+  if(t.id==='eFile' && t.files[0]) attachReceipt(t.files[0]);
+  if(t.id==='bulkFiles' && t.files.length){ receiptFiles([...t.files]); t.value=''; }
   if(t.dataset.set){ const o=db[t.dataset.set][+t.dataset.i]; o[t.dataset.k]= t.type==='number'?(+t.value||0):t.value; save(); toast('Збережено'); }
   if(t.id==='restoreFile' && t.files[0]){
-    const r=new FileReader(); r.onload=async()=>{ try{ const d=JSON.parse(r.result); if(!Array.isArray(d.clients)) throw 0; if(!await ask(`Відновити копію? Поточні дані буде замінено (${plural(d.clients.length,'клієнт','клієнти','клієнтів')} у копії).`)) return; db=Object.assign(blank(),d); save(); render(); toast('Дані відновлено'); }catch(err){ toast('Файл не схожий на резервну копію CRM'); } };
+    const r=new FileReader(); r.onload=async()=>{ try{ const d=JSON.parse(r.result); if(!Array.isArray(d.clients)) throw 0; if(!await ask(`Відновити копію? Поточні дані буде замінено (${plural(d.clients.length,'клієнт','клієнти','клієнтів')} у копії).`)) return; const files=d.files||{}; delete d.files; db=Object.assign(blank(),d); migrate(); save();
+      for(const [k,f] of Object.entries(files)){ try{ await FILES.put(k,{name:f.name,type:f.type,blob:await dataURLToBlob(f.data)}); }catch(e){} }
+      render(); toast('Дані відновлено'); }catch(err){ toast('Файл не схожий на резервну копію CRM'); } };
     r.readAsText(t.files[0]);
   }
 });
@@ -856,6 +1154,8 @@ document.addEventListener('change',e=>{
 document.addEventListener('dragstart',e=>{ const c=e.target.closest('[data-drag]'); if(c){ e.dataTransfer.setData('text/plain',c.dataset.drag); } });
 document.addEventListener('dragover',e=>{ const col=e.target.closest('[data-col]'); if(col){ e.preventDefault(); document.querySelectorAll('.col.drop').forEach(x=>x!==col&&x.classList.remove('drop')); col.classList.add('drop'); } });
 document.addEventListener('dragleave',e=>{ const col=e.target.closest('[data-col]'); if(col && !col.contains(e.relatedTarget)) col.classList.remove('drop'); });
+document.addEventListener('dragover',e=>{ if(e.target.closest('#dropZone')){ e.preventDefault(); e.target.closest('#dropZone').style.borderColor='var(--c3)'; } });
+document.addEventListener('drop',e=>{ const z=e.target.closest('#dropZone'); if(z&&e.dataTransfer.files.length){ e.preventDefault(); receiptFiles([...e.dataTransfer.files]); } });
 document.addEventListener('drop',e=>{ const col=e.target.closest('[data-col]'); if(!col) return; e.preventDefault(); const id=e.dataTransfer.getData('text/plain'); if(client(id)) moveLeadTo(id,col.dataset.col); });
 
 /* ================== PIN LOCK ================== */
@@ -875,10 +1175,14 @@ function showLock(){
 /* ================== DEMO DATA ================== */
 function addDemo(){
   const t=today(), mon=monday(t);
-  const mk=(name,o)=>{const c=Object.assign({id:uid(),name,status:'active',source:'Instagram',created:addDays(t,-40),phone:'',tg:'',ig:'',email:'',request:'',notes:''},o); db.clients.push(c); return c.id;};
+  if(db.specialists.length<2){
+    db.specialists.push({id:'sp_m',name:'Марина Коваль',role:'Психотерапевтка, КПТ',payType:'percent',payValue:60,prices:{ind:1100},active:true});
+    db.specialists.push({id:'sp_o',name:'Олег Ткач',role:'Сімейний психолог',payType:'fixed',payValue:700,prices:{},active:true});
+  }
+  const mk=(name,o)=>{const c=Object.assign({id:uid(),code:nextCode(),specialistId:'owner',name,status:'active',source:'Instagram',created:addDays(t,-40),phone:'',tg:'',ig:'',email:'',request:'',notes:''},o); db.clients.push(c); return c.id;};
   const a=mk('Олена К.',{tg:'@olena_k',request:'Тривожність, складно відмовляти людям, втома від постійного «треба».',source:'Пошук Google',created:addDays(t,-60)});
-  const b=mk('Марія та Андрій',{phone:'+380671234567',request:'Часті конфлікти, хочуть навчитися говорити про потреби.',source:'Рекомендація'});
-  const c=mk('Ірина С.',{ig:'@iryna.s',request:'Робота з самооцінкою після розлучення.',status:'pause',created:addDays(t,-120)});
+  const b=mk('Марія та Андрій',{specialistId:'sp_o',phone:'+380671234567',request:'Часті конфлікти, хочуть навчитися говорити про потреби.',source:'Рекомендація'});
+  const c=mk('Ірина С.',{specialistId:'sp_m',ig:'@iryna.s',request:'Робота з самооцінкою після розлучення.',status:'pause',created:addDays(t,-120)});
   const d=mk('Катерина Л.',{tg:'@kate_l',request:'Хоче розібратися з особистими кордонами на роботі (викладачка вокалу).',source:'Вебінар',status:'new',created:addDays(t,-1),pref:{service:'Індивідуальна консультація (1 000 грн)',days:'Будні',times:'17:00–19:00'}});
   const e=mk('Наталія В.',{tg:'@natali_v',contactRaw:'@natali_v',request:'Цікавить МАК-сесія.',source:'Реклама Instagram/Facebook',campaign:'mak_gruden · reels_1',attr:{utm_source:'instagram',utm_medium:'paid',utm_campaign:'mak_gruden',utm_content:'reels_1'},status:'contact',created:addDays(t,-3),pref:{service:'МАК-сесія 90 хв (1 200 грн)',days:'Вихідні',times:'11:00–13:00'}});
   const f=mk('Софія Р.',{ig:'@sofia.r',request:'Діагностична сесія, запит на стосунки з мамою.',source:'Реклама Instagram/Facebook',campaign:'trivoga_gruden',attr:{utm_source:'instagram',utm_medium:'paid',utm_campaign:'trivoga_gruden'},status:'booked',created:addDays(t,-5)});
@@ -897,13 +1201,19 @@ function addDemo(){
   db.sales.push({id:uid(),clientId:d,product:db.products[0].name,price:499,date:addDays(t,-2),method:PAY_METHODS[0]});
   db.sales.push({id:uid(),clientId:'',buyer:'@yulia_m',product:db.products[1].name,price:370,date:addDays(t,-6),method:PAY_METHODS[0]});
   db.expenses.push({id:uid(),date:addDays(t,-10),cat:'Супервізія',amount:1200,note:'Група супервізії'});
+  const m1=t.slice(0,7), pm=(()=>{const d=parse(t);d.setDate(1);d.setMonth(d.getMonth()-1);return iso(d).slice(0,7);})();
+  db.expenses.push({id:uid(),date:pm+'-01',cat:'Оренда',amount:9000,note:'Оренда кабінету',recurring:true});
+  db.expenses.push({id:uid(),date:pm+'-10',cat:'Комунальні послуги',amount:1350,note:'Світло й опалення',recurring:true});
+  db.expenses.push({id:uid(),date:m1+'-01',cat:'Оренда',amount:9000,note:'Оренда кабінету',recurring:true});
+  db.expenses.push({id:uid(),date:m1+'-05',cat:PAYOUT_CAT,amount:1400,note:'Виплата за минулий місяць',specialistId:'sp_o'});
+  ['sp_m','sp_m','sp_o'].forEach((sp,i)=>{ const cid=sp==='sp_m'?c:b; db.sessions.push({id:uid(),clientId:cid,specialistId:sp,date:addDays(t,-(i*3+2)),time:'15:00',serviceId:'ind',format:FORMATS[0],status:'done',price:specPrice(sp,'ind'),payout:payoutCalc(sp,specPrice(sp,'ind')),paid:true,paidDate:addDays(t,-(i*3+2)),note:''}); });
   db.expenses.push({id:uid(),date:addDays(t,-3),cat:'Сервіси / підписки',amount:520,note:'Zoom'});
 }
 
 /* ================== START ================== */
 if(db.settings.pin) showLock();
 render();
-syncLeads(false); setInterval(()=>syncLeads(false),5*60*1000);
+syncLeads(false); setInterval(()=>syncLeads(false),5*60*1000); filesGC();
 </script>
 </body>
 </html>
