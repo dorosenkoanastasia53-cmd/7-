@@ -1108,6 +1108,11 @@ async function importMerge(d){
   (d.clients||[]).forEach(x=>{
     let c=db.clients.find(z=>low(z.code)===low(x.code));
     if(!c){ c={id:uid(),code:x.code,name:x.name||x.code,status:x.status||'active',source:x.source||'Інше',created:x.created||today(),specialistId:spMap[x.specialist]||'',request:x.request||'',notes:x.notes||'',phone:'',tg:'',ig:'',email:''}; db.clients.push(c); n.cl++; }
+    else { let ch=0; // доповнюємо, але не перезаписуємо те, що ви вже змінили вручну
+      if(x.name && x.name!==c.name && (!c.name||c.name===c.code||/^Без коду/.test(c.name))){ c.name=x.name; ch=1; }
+      if(x.request && !c.request){ c.request=x.request; ch=1; }
+      if(x.notes && !(c.notes||'').includes(x.notes)){ c.notes=((c.notes||'')+'\n'+x.notes).trim(); ch=1; }
+      n.up+=ch; }
     clMap[x.code]=c.id;
   });
   (d.sessions||[]).forEach(x=>{
