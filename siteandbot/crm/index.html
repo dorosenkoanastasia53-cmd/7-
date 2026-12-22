@@ -263,7 +263,7 @@ function blank(){
   return {clients:[],sessions:[],packages:[],sales:[],expenses:[],
     specialists:[{id:'owner',name:'Анастасія Дорошенко',role:'Психологиня, засновниця',payType:'percent',payValue:0,prices:{},active:true}],
     services:DEFAULT_SERVICES.slice(),pkgTpl:DEFAULT_PACKAGES.slice(),products:DEFAULT_PRODUCTS.slice(),
-    settings:{pin:'',workStart:9,workEnd:21,siteUrl:'',crmKey:'',lastSync:0,codePrefix:'К-',botName:'psy_anastasiia_d_bot'}, seenLeads:[], lastBackup:null};
+    settings:{pin:'',workStart:9,workEnd:21,siteUrl:'',crmKey:'',lastSync:0,codePrefix:'К-',firstDiscount:20,botName:'psy_anastasiia_d_bot'}, seenLeads:[], lastBackup:null};
 }
 let db;
 try{ db = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)||'null')||{}); }catch(e){ db = blank(); }
@@ -325,12 +325,22 @@ function specColor(id){ const x=spec(id); if(x&&x.color) return x.color; const i
 const defaultSpec = () => db.specialists.find(x=>x.active!==false)||db.specialists[0];
 const activeSpecs = (keep) => db.specialists.filter(x=>x.active!==false||x.id===keep);
 const multiSpec = () => db.specialists.length>1;
-function specPrice(spId,svcId){ const v=spec(spId)?.prices?.[svcId]; return (v!==undefined&&v!=='')?+v:(service(svcId)?.price||0); }
-function payoutCalc(spId,value){ const x=spec(spId); if(!x) return 0; return x.payType==='fixed'?(+x.payValue||0):Math.round((+value||0)*(+x.payValue||0)/100); }
-function ruleText(x){ return x.payType==='fixed'?`${money(x.payValue)} за сесію`:`${+x.payValue||0}% від вартості`; }
+// Перша зустріч (діагностична) дешевша на settings.firstDiscount % — і для клієнта, і у виплаті фахівцю
+const FIRST_SVC='diag';
+const firstK = () => 1-(+(db.settings.firstDiscount??20)||0)/100;
+function specPrice(spId,svcId){
+  const pr=spec(spId)?.prices||{}, v=pr[svcId];
+  if(v!==undefined&&v!=='') return +v;
+  if(svcId===FIRST_SVC && pr.ind!==undefined && pr.ind!=='') return Math.round(+pr.ind*firstK());
+  return service(svcId)?.price||0;
+}
+function payoutCalc(spId,value,svcId){ const x=spec(spId); if(!x) return 0;
+  if(x.payType==='fixed') return Math.round((+x.payValue||0)*(svcId===FIRST_SVC?firstK():1));
+  return Math.round((+value||0)*(+x.payValue||0)/100); }
+function ruleText(x){ return x.payType==='fixed'?`${money(x.payValue)} за сесію${+db.settings.firstDiscount?`, перша −${+db.settings.firstDiscount}%`:''}`:`${+x.payValue||0}% від вартості`; }
 function sessionValue(s){ if(s.packageId){ const p=db.packages.find(z=>z.id===s.packageId); return p?Math.round(p.price/Math.max(1,p.sessions)):0; } return +s.price||0; }
 function sessSpec(s){ return s.specialistId||client(s.clientId)?.specialistId||defaultSpec()?.id; }
-function sessionPayout(s){ return (s.payout!==undefined&&s.payout!==''&&s.payout!==null)?+s.payout:payoutCalc(sessSpec(s),sessionValue(s)); }
+function sessionPayout(s){ return (s.payout!==undefined&&s.payout!==''&&s.payout!==null)?+s.payout:payoutCalc(sessSpec(s),sessionValue(s),s.serviceId); }
 const billable = s => s.status==='done'||s.status==='noshow';
 function teamStats(m){
   return db.specialists.map(x=>{
@@ -941,7 +951,8 @@ VIEWS_R.settings = () => {
     <button class="btn danger sm" data-act="delTpl" data-kind="${kind}" data-i="${i}">✕</button></div>`).join('');
   return `<div class="top"><h1>Налаштування</h1></div>
   <div class="grid g2">
-    <div class="card"><h3>Послуги та ціни<span class="sp"></span><button class="btn ghost sm" data-act="addTpl" data-kind="services">+ Додати</button></h3>${list(db.services,'services','dur')}</div>
+    <div class="card"><h3>Послуги та ціни<span class="sp"></span><button class="btn ghost sm" data-act="addTpl" data-kind="services">+ Додати</button></h3>${list(db.services,'services','dur')}
+      <div class="row"><div class="grow">Знижка на першу зустріч (діагностичну)<div class="sub">Діє для всіх фахівців: ціна для клієнта і виплата фахівцю менші на цей відсоток. Окрема ціна в картці фахівця має пріоритет.</div></div><input class="inp" type="number" id="firstDisc" value="${esc(db.settings.firstDiscount??20)}" style="width:80px"><span class="sub">%</span></div></div>
     <div class="card"><h3>Пакети сесій<span class="sp"></span><button class="btn ghost sm" data-act="addTpl" data-kind="pkgTpl">+ Додати</button></h3>${list(db.pkgTpl,'pkgTpl','sess')}</div>
     <div class="card"><h3>Продукти (матеріали, марафон)<span class="sp"></span><button class="btn ghost sm" data-act="addTpl" data-kind="products">+ Додати</button></h3>${list(db.products,'products')}</div>
     <div class="card"><h3>Коди клієнтів</h3>
@@ -1058,7 +1069,7 @@ function sessionForm(id,preset={}){
     <div><label>Пакет</label><select name="packageId" id="fPkg"><option value="">Без пакета (разова оплата)</option>${pk.map(p=>opt(p.id,`«${p.name}» (${pkgUsed(p)}/${p.sessions})`,s.packageId)).join('')}</select></div>
     <div><label>Вартість, грн</label><input type="number" name="price" id="fPrice" value="${esc(s.price)}"></div>
     <div><label>Фахівець</label><select name="specialistId" id="fSpec">${activeSpecs(s.specialistId).map(x=>opt(x.id,x.name,s.specialistId)).join('')}</select></div>
-    <div><label>Виплата фахівцю, грн</label><input type="number" name="payout" id="fPay" value="${esc((s.payoutManual||(id&&s.payout!==undefined))?s.payout:payoutCalc(s.specialistId,s.packageId?sessionValue(s):s.price))}" ${s.payoutManual?'data-touched="1"':''}><input type="hidden" name="payoutManual" id="fPayM" value="${s.payoutManual?'1':''}"><div class="sub" id="fPayHint" style="margin-top:3px"></div></div>
+    <div><label>Виплата фахівцю, грн</label><input type="number" name="payout" id="fPay" value="${esc((s.payoutManual||(id&&s.payout!==undefined))?s.payout:payoutCalc(s.specialistId,s.packageId?sessionValue(s):s.price,s.serviceId))}" ${s.payoutManual?'data-touched="1"':''}><input type="hidden" name="payoutManual" id="fPayM" value="${s.payoutManual?'1':''}"><div class="sub" id="fPayHint" style="margin-top:3px"></div></div>
     <div><label>Статус</label><select name="status">${Object.entries(SESSION_ST).map(([k,v])=>opt(k,v.t,s.status)).join('')}</select></div>
     <div style="display:flex;align-items:flex-end;padding-bottom:8px"><label class="check"><input type="checkbox" name="paid" ${s.paid?'checked':''}> Оплачено</label></div>
     ${id?'':`<div><label>Повторювати щотижня</label><select name="repeat">${opt('0','Ні, одна сесія','0')}${opt('3','Ще 3 тижні (місяць)','')}${opt('7','Ще 7 тижнів (2 місяці)','')}${opt('11','Ще 11 тижнів (3 місяці)','')}</select></div>`}
@@ -1066,7 +1077,7 @@ function sessionForm(id,preset={}){
   </div>
   <div class="actions">${id?`<button class="btn danger" data-act="delSession" data-id="${id}">Видалити</button>`:''}<span class="sp"></span>${id&&s.clientId?`<button class="btn ghost" data-act="openClient" data-id="${s.clientId}">Картка клієнта</button>`:''}<button class="btn ghost" data-act="close">Скасувати</button><button class="btn" data-act="saveSession" data-id="${id||''}">Зберегти</button></div>`);
   const val=()=>{ const pid=$('#fPkg').value; if(pid){ const p=db.packages.find(z=>z.id===pid); return p?Math.round(p.price/Math.max(1,p.sessions)):0; } return +$('#fPrice').value||0; };
-  const recalc=(init)=>{ const sp=spec($('#fSpec').value); const v=val(); if(!$('#fPay').dataset.touched && !(init===true&&id&&s.payout!==undefined)) $('#fPay').value=payoutCalc(sp?.id,v);
+  const recalc=(init)=>{ const sp=spec($('#fSpec').value); const v=val(); if(!$('#fPay').dataset.touched && !(init===true&&id&&s.payout!==undefined)) $('#fPay').value=payoutCalc(sp?.id,v,$('#fService').value);
     $('#fPayHint').textContent=sp?`Ставка: ${ruleText(sp)}${$('#fPkg').value?` · сесія в пакеті ≈ ${money(v)}`:''} · центру: ${money(v-(+$('#fPay').value||0))}`:''; };
   const repriced=()=>{ if(!$('#fPkg').value) $('#fPrice').value=specPrice($('#fSpec').value,$('#fService').value); delete $('#fPay').dataset.touched; $('#fPayM').value=''; recalc(); };
   $('#fService').onchange=repriced; $('#fSpec').onchange=repriced;
@@ -1085,11 +1096,12 @@ function sessionClash(x){
 /* ---- Import (merge) ---- */
 async function importMerge(d){
   if(!d || d.type!=='psy-crm-import') return toast('Це не файл імпорту CRM');
-  const n={sp:0,cl:0,ss:0,ex:0}; const spMap={}, low=v=>String(v||'').trim().toLowerCase();
+  const n={sp:0,cl:0,ss:0,ex:0,up:0}; const spMap={}, low=v=>String(v||'').trim().toLowerCase();
   (d.specialists||[]).forEach(x=>{
     let e=db.specialists.find(z=>low(z.name)===low(x.name));
     if(!e){ e={id:uid(),name:x.name,role:x.role||'',payType:x.payType||'percent',payValue:+x.payValue||0,prices:x.prices||{},notes:x.notes||'',active:x.active!==false}; db.specialists.push(e); n.sp++; }
-    else if(x.notes && !(e.notes||'').includes(x.notes)) e.notes=((e.notes||'')+'\n'+x.notes).trim();
+    else { if(x.notes && !(e.notes||'').includes(x.notes)) e.notes=((e.notes||'')+'\n'+x.notes).trim();
+      if(d.updateRates){ ['payType','payValue','prices','role'].forEach(k=>{ if(x[k]!==undefined) e[k]=k==='payValue'?+x[k]:x[k]; }); n.up++; } }
     spMap[x.key||x.name]=e.id;
   });
   const clMap={};
@@ -1099,7 +1111,8 @@ async function importMerge(d){
     clMap[x.code]=c.id;
   });
   (d.sessions||[]).forEach(x=>{
-    if(x.key && db.sessions.some(z=>z.importKey===x.key)) return;
+    const ex0=x.key&&db.sessions.find(z=>z.importKey===x.key);
+    if(ex0){ if(d.updateRates){ Object.assign(ex0,{price:+x.price||0,payout:+x.payout||0,payoutManual:true,serviceId:x.serviceId||ex0.serviceId,note:x.note||ex0.note}); n.up++; } return; }
     const cid=clMap[x.client]||db.clients.find(z=>low(z.code)===low(x.client))?.id; if(!cid) return;
     db.sessions.push({id:uid(),importKey:x.key,clientId:cid,specialistId:spMap[x.specialist]||'',date:x.date,time:x.time||'10:00',serviceId:x.serviceId||'ind',format:x.format||FORMATS[0],
       status:x.status||'done',price:+x.price||0,payout:+x.payout||0,payoutManual:true,paid:!!x.paid,paidDate:x.paid?(x.paidDate||x.date):'',note:x.note||''});
@@ -1111,7 +1124,7 @@ async function importMerge(d){
     n.ex++;
   });
   save(); render();
-  toast(`Імпорт: ${plural(n.sp,'фахівець','фахівці','фахівців')}, ${plural(n.cl,'клієнт','клієнти','клієнтів')}, ${plural(n.ss,'сесія','сесії','сесій')}, ${plural(n.ex,'витрата','витрати','витрат')} додано`);
+  toast(`Імпорт: ${plural(n.sp,'фахівець','фахівці','фахівців')}, ${plural(n.cl,'клієнт','клієнти','клієнтів')}, ${plural(n.ss,'сесія','сесії','сесій')}, ${plural(n.ex,'витрата','витрати','витрат')} додано${n.up?`, ${n.up} записів оновлено`:''}`);
 }
 
 /* ---- Package form ---- */
@@ -1218,7 +1231,7 @@ function specialistForm(id){
     <div><label>Ставка (% або грн)</label><input type="number" name="payValue" value="${esc(x.payValue)}"></div>
     <div><label>Колір у календарі</label><input type="color" name="color" value="${esc(x.color||(id?specColor(id):SPEC_COLORS[db.specialists.length%SPEC_COLORS.length]))}" style="height:40px;padding:3px"></div>
     <div class="full"><label>Ціни цього фахівця (порожньо = базова ціна)</label>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">${db.services.map(sv=>`<div><div class="sub">${esc(sv.name)}</div><input type="number" name="price_${esc(sv.id)}" value="${esc(x.prices?.[sv.id]??'')}" placeholder="${sv.price}"></div>`).join('')}</div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">${db.services.map(sv=>`<div><div class="sub">${esc(sv.name)}</div><input type="number" name="price_${esc(sv.id)}" value="${esc(x.prices?.[sv.id]??'')}" placeholder="${sv.id===FIRST_SVC?'авто: −'+(+db.settings.firstDiscount||0)+'% від індивідуальної':sv.price}"></div>`).join('')}</div></div>
   </div>
   <p class="sub" style="margin-top:10px">Зміна ставки діє на нові сесії. У вже збережених сесіях виплату можна виправити вручну.</p>
   <div class="actions">${id&&id!=='owner'?`<button class="btn danger" data-act="delSpec" data-id="${id}">Видалити</button>`:''}<span class="sp"></span><button class="btn ghost" data-act="close">Скасувати</button><button class="btn" data-act="saveSpec" data-id="${id||''}">Зберегти</button></div>`);
@@ -1262,7 +1275,7 @@ const A = {
     let made=0;
     for(let k=1;k<=repeat;k++){
       const x=Object.assign({},f,{id:uid(),date:addDays(f.date,7*k),status:'plan',paid:false,paidDate:'',note:''});
-      if(x.packageId){ const p=db.packages.find(z=>z.id===x.packageId); if(!p||pkgUsed(p)+pkgPlanned(p)>=p.sessions){ x.packageId=''; x.price=specPrice(x.specialistId,x.serviceId); x.payout=x.payoutManual?x.payout:payoutCalc(x.specialistId,x.price); } }
+      if(x.packageId){ const p=db.packages.find(z=>z.id===x.packageId); if(!p||pkgUsed(p)+pkgPlanned(p)>=p.sessions){ x.packageId=''; x.price=specPrice(x.specialistId,x.serviceId); x.payout=x.payoutManual?x.payout:payoutCalc(x.specialistId,x.price,x.serviceId); } }
       if(sessionClash(x)) continue;
       db.sessions.push(x); made++;
     }
@@ -1375,6 +1388,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(/^ub/.test(t.id)) updateLink();
+  if(t.id==='firstDisc'){ db.settings.firstDiscount=Math.max(0,Math.min(100,+t.value||0)); save(); toast('Збережено'); }
   if(t.id==='spFilter'){ state.spFilter=t.value; render(); }
   if(t.id==='eCat'){ $('#eSpecRow').style.display=t.value===PAYOUT_CAT?'':'none'; }
   if(t.id==='eFile' && t.files[0]) attachReceipt(t.files[0]);
