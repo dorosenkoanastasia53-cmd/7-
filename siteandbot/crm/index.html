@@ -199,8 +199,8 @@ h1{font-family:var(--serif);font-weight:400;font-size:34px;line-height:1.1}
 <body>
 <div class="app">
   <aside class="side">
-    <div class="logo">Психологічний простір</div>
-    <div class="logo-sub">CRM · Анастасія Дорошенко</div>
+    <div class="logo">Метаморфоза</div>
+    <div class="logo-sub">Психологічний простір · CRM</div>
     <nav class="nav" id="nav"></nav>
     <div class="side-foot">
       <div id="saveInfo">Дані зберігаються у цьому браузері</div>
@@ -965,6 +965,8 @@ VIEWS_R.settings = () => {
     <div class="card"><h3>Резервні копії</h3>
       <p class="muted" style="margin-bottom:12px">Усі дані зберігаються лише в цьому браузері. Якщо очистити браузер або змінити пристрій — дані зникнуть. Робіть копію щотижня й зберігайте файл у надійному місці (наприклад, на Google Drive).</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="backup">⤓ Завантажити копію</button><button class="btn ghost" data-act="copyBackup">Скопіювати як текст</button><label class="btn ghost" style="cursor:pointer">⤒ Відновити з копії<input type="file" accept=".json" id="restoreFile" hidden></label></div>
+      <p class="muted" style="margin:14px 0 8px">Імпорт додає клієнтів, фахівців, сесії й витрати з файлу до наявних даних, нічого не видаляючи. Повторний імпорт того самого файлу нічого не дублює.</p>
+      <label class="btn ghost" style="cursor:pointer">⤒ Імпорт (додати до наявних)<input type="file" accept=".json" id="importFile" hidden></label>
     </div>
     <div class="card"><h3>Демо та очищення</h3>
       <p class="muted" style="margin-bottom:12px">Додати приклад даних, щоб подивитися, як усе працює, або повністю очистити CRM.</p>
@@ -1080,6 +1082,38 @@ function sessionClash(x){
   return db.sessions.find(s=>s.id!==x.id&&s.date===x.date&&s.status!=='cancel'&&sessSpec(s)===sp&&toMin(s.time)<b&&toMin(s.time)+sessDur(s)>a)||null;
 }
 
+/* ---- Import (merge) ---- */
+async function importMerge(d){
+  if(!d || d.type!=='psy-crm-import') return toast('Це не файл імпорту CRM');
+  const n={sp:0,cl:0,ss:0,ex:0}; const spMap={}, low=v=>String(v||'').trim().toLowerCase();
+  (d.specialists||[]).forEach(x=>{
+    let e=db.specialists.find(z=>low(z.name)===low(x.name));
+    if(!e){ e={id:uid(),name:x.name,role:x.role||'',payType:x.payType||'percent',payValue:+x.payValue||0,prices:x.prices||{},notes:x.notes||'',active:x.active!==false}; db.specialists.push(e); n.sp++; }
+    else if(x.notes && !(e.notes||'').includes(x.notes)) e.notes=((e.notes||'')+'\n'+x.notes).trim();
+    spMap[x.key||x.name]=e.id;
+  });
+  const clMap={};
+  (d.clients||[]).forEach(x=>{
+    let c=db.clients.find(z=>low(z.code)===low(x.code));
+    if(!c){ c={id:uid(),code:x.code,name:x.name||x.code,status:x.status||'active',source:x.source||'Інше',created:x.created||today(),specialistId:spMap[x.specialist]||'',request:x.request||'',notes:x.notes||'',phone:'',tg:'',ig:'',email:''}; db.clients.push(c); n.cl++; }
+    clMap[x.code]=c.id;
+  });
+  (d.sessions||[]).forEach(x=>{
+    if(x.key && db.sessions.some(z=>z.importKey===x.key)) return;
+    const cid=clMap[x.client]||db.clients.find(z=>low(z.code)===low(x.client))?.id; if(!cid) return;
+    db.sessions.push({id:uid(),importKey:x.key,clientId:cid,specialistId:spMap[x.specialist]||'',date:x.date,time:x.time||'10:00',serviceId:x.serviceId||'ind',format:x.format||FORMATS[0],
+      status:x.status||'done',price:+x.price||0,payout:+x.payout||0,payoutManual:true,paid:!!x.paid,paidDate:x.paid?(x.paidDate||x.date):'',note:x.note||''});
+    n.ss++;
+  });
+  (d.expenses||[]).forEach(x=>{
+    if(x.key && db.expenses.some(z=>z.importKey===x.key)) return;
+    db.expenses.push({id:uid(),importKey:x.key,date:x.date,cat:x.cat||'Інше',amount:+x.amount||0,note:x.note||'',specialistId:spMap[x.specialist]||undefined,check:!!x.check});
+    n.ex++;
+  });
+  save(); render();
+  toast(`Імпорт: ${plural(n.sp,'фахівець','фахівці','фахівців')}, ${plural(n.cl,'клієнт','клієнти','клієнтів')}, ${plural(n.ss,'сесія','сесії','сесій')}, ${plural(n.ex,'витрата','витрати','витрат')} додано`);
+}
+
 /* ---- Package form ---- */
 function packageForm(id,cid){
   const p=id?db.packages.find(x=>x.id===id):{clientId:cid,date:today(),tpl:db.pkgTpl[0]?.id,name:db.pkgTpl[0]?.name,sessions:db.pkgTpl[0]?.sessions,price:db.pkgTpl[0]?.price,paid:false};
@@ -1178,6 +1212,7 @@ function specialistForm(id){
     <div><label>Імʼя *</label><input name="name" value="${esc(x.name)}"></div>
     <div><label>Посада / спеціалізація</label><input name="role" value="${esc(x.role)}"></div>
     <div><label>Телефон / Telegram</label><input name="contact" value="${esc(x.contact)}"></div>
+    <div class="full"><label>Нотатки (договір, домовленості)</label><textarea name="notes" style="min-height:60px">${esc(x.notes)}</textarea></div>
     <div style="display:flex;align-items:flex-end;padding-bottom:8px"><label class="check"><input type="checkbox" name="active" ${x.active!==false?'checked':''}> Працює зараз</label></div>
     <div><label>Як рахувати виплату</label><select name="payType">${opt('percent','Відсоток від вартості сесії',x.payType)}${opt('fixed','Фіксована сума за сесію',x.payType)}</select></div>
     <div><label>Ставка (% або грн)</label><input type="number" name="payValue" value="${esc(x.payValue)}"></div>
@@ -1268,7 +1303,7 @@ const A = {
   excelMonth(el){ exportExcel(el.dataset.m); }, excelAll(){ exportExcel(null); },
   newSpec(){ specialistForm(); }, editSpec(el){ specialistForm(el.dataset.id); },
   saveSpec(el){ const f=formData(); if(!f.name) return toast('Вкажіть імʼя');
-    const x={name:f.name,role:f.role,contact:f.contact,active:f.active,payType:f.payType,payValue:+f.payValue||0,prices:{},color:f.color};
+    const x={name:f.name,role:f.role,contact:f.contact,notes:f.notes,active:f.active,payType:f.payType,payValue:+f.payValue||0,prices:{},color:f.color};
     db.services.forEach(sv=>{ const v=f['price_'+sv.id]; if(v!==''&&v!==undefined) x.prices[sv.id]=+v; });
     if(el.dataset.id) Object.assign(spec(el.dataset.id),x); else db.specialists.push(Object.assign({id:uid()},x));
     save(); closeModal(); render(); toast('Збережено'); },
@@ -1345,6 +1380,7 @@ document.addEventListener('change',e=>{
   if(t.id==='eFile' && t.files[0]) attachReceipt(t.files[0]);
   if(t.id==='bulkFiles' && t.files.length){ receiptFiles([...t.files]); t.value=''; }
   if(t.dataset.set){ const o=db[t.dataset.set][+t.dataset.i]; o[t.dataset.k]= t.type==='number'?(+t.value||0):t.value; save(); toast('Збережено'); }
+  if(t.id==='importFile' && t.files[0]){ const r=new FileReader(); r.onload=()=>{ try{ importMerge(JSON.parse(r.result)); }catch(err){ toast('Не вдалося прочитати файл імпорту'); } }; r.readAsText(t.files[0]); t.value=''; }
   if(t.id==='restoreFile' && t.files[0]){
     const r=new FileReader(); r.onload=async()=>{ try{ const d=JSON.parse(r.result); if(!Array.isArray(d.clients)) throw 0; if(!await ask(`Відновити копію? Поточні дані буде замінено (${plural(d.clients.length,'клієнт','клієнти','клієнтів')} у копії).`)) return; const files=d.files||{}; delete d.files; db=Object.assign(blank(),d); migrate(); save();
       for(const [k,f] of Object.entries(files)){ try{ await FILES.put(k,{name:f.name,type:f.type,blob:await dataURLToBlob(f.data)}); }catch(e){} }
@@ -1368,7 +1404,7 @@ async function hash(s){
 function showLock(){
   closeModal();
   const d=document.createElement('div'); d.className='lock'; d.id='lock';
-  d.innerHTML=`<div class="box"><div class="logo">Психологічний простір</div><div class="muted">Введіть PIN, щоб відкрити CRM</div><input type="password" inputmode="numeric" id="pinIn" autocomplete="off"><div class="err" id="pinErr"></div></div>`;
+  d.innerHTML=`<div class="box"><div class="logo">Метаморфоза</div><div class="muted">Введіть PIN, щоб відкрити CRM</div><input type="password" inputmode="numeric" id="pinIn" autocomplete="off"><div class="err" id="pinErr"></div></div>`;
   document.body.appendChild(d); document.querySelector('.app').style.visibility='hidden';
   const i=$('#pinIn'); i.focus();
   i.addEventListener('keyup',async e=>{ if(i.value.length<4) return; if(await hash(i.value)===db.settings.pin){ d.remove(); document.querySelector('.app').style.visibility=''; } else if(e.key==='Enter'||i.value.length>=8){ $('#pinErr').textContent='Невірний PIN'; i.value=''; } });
