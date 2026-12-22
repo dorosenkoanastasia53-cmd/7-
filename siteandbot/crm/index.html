@@ -121,6 +121,7 @@ h1{font-family:var(--serif);font-weight:400;font-size:34px;line-height:1.1}
 .blk.done{background:var(--sc);color:#fff}
 .blk.done .sub{color:rgba(255,255,255,.85)}
 .blk.cancel,.blk.noshow{background:repeating-linear-gradient(135deg,#F4F1EF 0 6px,#ECE7E4 6px 12px);border-left-color:var(--c1);color:var(--light);text-decoration:line-through}
+.blk.ev{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--sc) 22%,#fff) 0 6px,color-mix(in srgb,var(--sc) 14%,#fff) 6px 12px);border-left-width:4px;font-weight:500}
 .blk.ghost{border-left-style:dashed;background:color-mix(in srgb,var(--sc) 10%,#fff)}
 .blk b{font-weight:500}
 .blk .sub{font-size:10.5px}
@@ -255,12 +256,12 @@ const CLIENT_ST = ['booked','active','pause','done'];
 const SESSION_ST = {plan:{t:'Заплановано',c:'warn'},done:{t:'Проведено',c:'ok'},cancel:{t:'Скасовано',c:''},noshow:{t:'Не прийшов(ла)',c:'bad'}};
 const FORMATS = ['Онлайн (Zoom)','Онлайн (Google Meet)','Онлайн (Telegram)','Офлайн'];
 const PAY_METHODS = ['Картка monobank','Готівка','Інше'];
-const EXP_CATS = ['Оренда','Комунальні послуги','Виплата фахівцю','Супервізія','Особиста терапія','Навчання','Реклама','Сервіси / підписки','Податки','Обладнання / канцелярія','Інше'];
+const EXP_CATS = ['Оренда','Комунальні послуги','Виплата фахівцю','Супервізія','Особиста терапія','Навчання','Реклама','Сервіси / підписки','Податки','Обладнання / канцелярія','Матеріали','Пригощання','Інше'];
 const PAYOUT_CAT = 'Виплата фахівцю';
 
 /* ---------------- storage ---------------- */
 function blank(){
-  return {clients:[],sessions:[],packages:[],sales:[],expenses:[],
+  return {clients:[],sessions:[],packages:[],sales:[],expenses:[],events:[],
     specialists:[{id:'owner',name:'Анастасія Дорошенко',role:'Психологиня, засновниця',payType:'percent',payValue:0,prices:{},active:true}],
     services:DEFAULT_SERVICES.slice(),pkgTpl:DEFAULT_PACKAGES.slice(),products:DEFAULT_PRODUCTS.slice(),
     settings:{pin:'',workStart:9,workEnd:21,siteUrl:'',crmKey:'',lastSync:0,codePrefix:'К-',firstDiscount:20,botName:'psy_anastasiia_d_bot'}, seenLeads:[], lastBackup:null};
@@ -271,7 +272,7 @@ function migrate(){
   const b=blank();
   if(!Array.isArray(db.specialists)||!db.specialists.length) db.specialists=b.specialists;
   db.settings=Object.assign(b.settings,db.settings||{});
-  ['clients','sessions','packages','sales','expenses'].forEach(k=>{ if(!Array.isArray(db[k])) db[k]=[]; });
+  ['clients','sessions','packages','sales','expenses','events'].forEach(k=>{ if(!Array.isArray(db[k])) db[k]=[]; });
   db.clients.forEach(c=>{ if(!c.code) c.code=nextCode(); });
 }
 function nextCode(){
@@ -347,10 +348,20 @@ function teamStats(m){
     const ss=db.sessions.filter(s=>(!m||s.date.startsWith(m))&&sessSpec(s)===x.id);
     const b=ss.filter(billable);
     const rev=b.reduce((a,s)=>a+sessionValue(s),0), pay=b.reduce((a,s)=>a+sessionPayout(s),0);
-    const paid=db.expenses.filter(e=>e.cat===PAYOUT_CAT&&e.specialistId===x.id&&(!m||e.date.startsWith(m))).reduce((a,e)=>a+ +e.amount,0);
-    return {x,done:b.length,planned:ss.filter(s=>s.status==='plan').length,clients:new Set(b.map(s=>s.clientId)).size,rev,pay,center:rev-pay,paid,toPay:pay-paid};
+    const paid=db.expenses.filter(e=>e.cat===PAYOUT_CAT&&!e.eventId&&e.specialistId===x.id&&(!m||e.date.startsWith(m))).reduce((a,e)=>a+ +e.amount,0);
+    const evs=(db.events||[]).filter(e=>e.hostId===x.id&&(!m||e.date.startsWith(m)));
+    const evPay=db.expenses.filter(e=>e.cat===PAYOUT_CAT&&e.eventId&&e.specialistId===x.id&&(!m||e.date.startsWith(m))).reduce((a,e)=>a+ +e.amount,0);
+    return {x,events:evs.length,evPay,done:b.length,planned:ss.filter(s=>s.status==='plan').length,clients:new Set(b.map(s=>s.clientId)).size,rev,pay,center:rev-pay,paid,toPay:pay-paid};
   });
 }
+
+/* ---------------- events (івенти, групи, воркшопи) ---------------- */
+const evExp = e => db.expenses.filter(x=>x.eventId===e.id);
+function eventStats(e){
+  const ex=evExp(e), pay=ex.filter(x=>x.cat===PAYOUT_CAT).reduce((a,x)=>a+ +x.amount,0), cost=ex.filter(x=>x.cat!==PAYOUT_CAT).reduce((a,x)=>a+ +x.amount,0);
+  const inc=+e.income||0; return {inc,pay,cost,profit:inc-pay-cost};
+}
+const evName = e => (e.name||'Івент')+(e.time?' '+e.time:'');
 
 /* ---------------- files (receipts) in IndexedDB ---------------- */
 const FILES={
@@ -455,7 +466,9 @@ async function exportExcel(month){
     ...db.sessions.filter(s=>inM(s.date)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(s=>{const v=sessionValue(s),pp=billable(s)?sessionPayout(s):0;
       return [s.date,s.time,client(s.clientId)?.code||'',cname(s.clientId),spec(sessSpec(s))?.name||'',service(s.serviceId)?.name||'',SESSION_ST[s.status]?.t,s.packageId?'так':'',v,pp,billable(s)?v-pp:0,s.packageId?'пакет':(s.paid?'так':'ні')];})],[11,7,11,22,22,26,14,7,12,12,12,9]);
   add('Доходи',[['Дата','Клієнт / покупець','Категорія','Сума, грн'],...incomes().filter(i=>inM(i.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(i=>[i.date,i.who||'',i.cat,i.amount])],[11,26,34,12]);
-  add('Витрати',[['Дата','Категорія','Фахівець','Сума, грн','Коментар','Квитанція','Щомісячна'],...db.expenses.filter(e=>inM(e.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(e=>[e.date,e.cat,e.specialistId?(spec(e.specialistId)?.name||''):'',+e.amount,e.note||'',e.fileId?'є':'',e.recurring?'так':''])],[11,22,22,12,40,10,10]);
+  add('Витрати',[['Дата','Категорія','Фахівець','Сума, грн','Коментар','Івент','Квитанція','Щомісячна'],...db.expenses.filter(e=>inM(e.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(e=>[e.date,e.cat,e.specialistId?(spec(e.specialistId)?.name||''):'',+e.amount,e.note||'',e.eventId?evName(db.events.find(v=>v.id===e.eventId)||{}):'',e.fileId?'є':'',e.recurring?'так':''])],[11,22,22,12,40,20,10,10]);
+  add('Івенти',[['Дата','Час','Івент','Ведуча','Записались','Прийшли','Ціна участі, грн','Дохід, грн','Витрати, грн','Ведучій, грн','Результат, грн','Нотатки'],
+    ...db.events.filter(e=>inM(e.date)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(e=>{const t=eventStats(e); return [e.date,e.time||'',e.name,spec(e.hostId)?.name||'',e.registered??'',e.attended??'',+e.price||0,t.inc,t.cost,t.pay,t.profit,e.note||''];})],[11,7,22,22,10,10,12,12,12,12,12,40]);
   const inc=incomes().filter(i=>inM(i.date)).reduce((a,i)=>a+i.amount,0), ex=db.expenses.filter(e=>inM(e.date)).reduce((a,e)=>a+ +e.amount,0);
   const byCat={}; db.expenses.filter(e=>inM(e.date)).forEach(e=>byCat[e.cat]=(byCat[e.cat]||0)+ +e.amount);
   add('Підсумок',[['Показник','Сума, грн'],['Період',month?MONTHS_N[+month.slice(5)-1]+' '+month.slice(0,4):'Весь час'],['Дохід',inc],['Витрати',ex],['Чистий дохід',inc-ex],[''],['Витрати за категоріями',''],...Object.entries(byCat).sort((a,b)=>b[1]-a[1])],[28,14]);
@@ -625,6 +638,7 @@ function incomes(){
   db.sessions.forEach(s=>{ if(!s.packageId && s.paid && +s.price>0) out.push({date:s.paidDate||s.date,amount:+s.price,cat:service(s.serviceId)?.name||'Сесія',who:cname(s.clientId),kind:'session',id:s.id}); });
   db.packages.forEach(p=>{ if(p.paid) out.push({date:p.paidDate||p.date,amount:+p.price,cat:'Пакет «'+p.name+'»',who:cname(p.clientId),kind:'package',id:p.id}); });
   db.sales.forEach(s=>{ if(+s.price>0) out.push({date:s.date,amount:+s.price,cat:s.product,who:s.clientId?cname(s.clientId):s.buyer,kind:'sale',id:s.id}); });
+  (db.events||[]).forEach(e=>{ if(+e.income>0) out.push({date:e.date,amount:+e.income,cat:'Івенти',who:evName(e),kind:'event',id:e.id}); });
   return out;
 }
 function clientBalance(cid){
@@ -649,6 +663,7 @@ const VIEWS = [
   {id:'clients', t:'Клієнти',      ic:'☺'},
   {id:'leads',   t:'Заявки',       ic:'✉'},
   {id:'money',   t:'Фінанси',      ic:'₴'},
+  {id:'events',  t:'Івенти',       ic:'✿'},
   {id:'team',    t:'Фахівці',      ic:'✦'},
   {id:'settings',t:'Налаштування', ic:'⚙'},
 ];
@@ -713,7 +728,11 @@ VIEWS_R.dash = () => {
 const HOUR_H = 52;
 const toMin = t => { const [h,m]=String(t||'0:0').split(':').map(Number); return (h||0)*60+(m||0); };
 const fromMin = m => pad(Math.floor(m/60))+':'+pad(m%60);
-const sessDur = s => +(service(s.serviceId)?.dur)||60;
+const sessDur = s => s._ev ? (+s._ev.dur||120) : (+(service(s.serviceId)?.dur)||60);
+// івенти як псевдо-сесії для календаря
+const calEvents = () => (db.events||[]).filter(e=>!state.spFilter||e.hostId===state.spFilter).map(e=>({_ev:e,id:e.id,date:e.date,time:e.time||'12:00',status:'ev',specialistId:e.hostId}));
+function evItem(x,o={}){ const e=x._ev, st=toMin(x.time); return {s:x,st,en:st+sessDur(x),spec:e.hostId,cls:'ev',name:'✿ '+(e.name||'Івент'),act:`data-act="editEvent" data-id="${e.id}"`,
+  label2:[o.hideSpec?'':esc((spec(e.hostId)?.name||'').split(' ')[0]),e.attended!==''&&e.attended!==undefined?esc(e.attended+' учасн.'):''].filter(Boolean).join(' · '),title:`${x.time} ${e.name} · ведуча ${spec(e.hostId)?.name||''}`,hideSpec:o.hideSpec}; }
 function calRange(list){
   let a=(+db.settings.workStart||9)*60, b=(+db.settings.workEnd||21)*60;
   list.forEach(s=>{ const st=toMin(s.time); a=Math.min(a,Math.floor(st/60)*60); b=Math.max(b,Math.ceil((st+sessDur(s))/60)*60); });
@@ -746,7 +765,7 @@ function timeGrid(cols,list,colOf,opts={}){
     <div class="cal-h"></div>${cols.map(c=>`<div class="cal-h ${c.today?'today':''}" ${c.headAct||''}>${c.head}</div>`).join('')}
     <div class="tcol" style="height:${H}px">${hours.map(m=>`<span style="top:${(m-a)/60*HOUR_H}px">${m<b?fromMin(m):''}</span>`).join('')}</div>
     ${cols.map(c=>{
-      const items=lanes(list.filter(x=>colOf(x)===c.key).map(x=>opts.item?opts.item(x):({s:x,st:toMin(x.time),en:toMin(x.time)+sessDur(x),spec:sessSpec(x)})));
+      const items=lanes(list.filter(x=>colOf(x)===c.key).map(x=>x._ev?evItem(x,{hideSpec:opts.hideSpec}):opts.item?opts.item(x):({s:x,st:toMin(x.time),en:toMin(x.time)+sessDur(x),spec:sessSpec(x)})));
       return `<div class="dcol ${c.today?'today':''} ${c.off?'off':''}" style="${grid}" ${opts.noSlot?'':`data-act="slot" data-date="${c.date}" data-spec="${c.spec||''}" data-a="${a}"`}>
         ${items.map(it=>blockHtml(it,a)).join('')}
         ${c.today&&nm>=a&&nm<=b?`<div class="now" style="top:${(nm-a)/60*HOUR_H}px"></div>`:''}</div>`;}).join('')}
@@ -780,30 +799,31 @@ VIEWS_R.cal = () => {
   if(mode==='week'){
     const w=state.week, days=[...Array(7)].map((_,i)=>addDays(w,i)), end=days[6], d0=parse(w), d6=parse(end);
     title = d0.getMonth()===d6.getMonth() ? `${d0.getDate()}–${d6.getDate()} ${MONTHS[d6.getMonth()]} ${d6.getFullYear()}` : `${fmtDate(w)} – ${fmtDate(end)}`;
-    const list=visibleSessions().filter(s=>s.date>=w&&s.date<=end);
+    const list=visibleSessions().filter(s=>s.date>=w&&s.date<=end).concat(calEvents().filter(s=>s.date>=w&&s.date<=end));
     stats=`${plural(list.filter(s=>s.status==='plan').length,'запланована','заплановані','запланованих')}, ${plural(list.filter(s=>s.status==='done').length,'проведена','проведені','проведених')}`;
     body=timeGrid(days.map(d=>({key:d,date:d,today:d===t,off:parse(d).getDay()%6===0,headAct:`data-act="gotoDay" data-date="${d}" style="cursor:pointer"`,
-      head:`<div>${WD[parse(d).getDay()]}</div><div class="d">${parse(d).getDate()}</div><div class="cnt">${(c=>c?plural(c,'сесія','сесії','сесій'):'&nbsp;')(list.filter(s=>s.date===d&&s.status!=='cancel').length)}</div>`})),list,s=>s.date);
+      head:`<div>${WD[parse(d).getDay()]}</div><div class="d">${parse(d).getDate()}</div><div class="cnt">${[(c=>c?plural(c,'сесія','сесії','сесій'):'')(list.filter(s=>s.date===d&&!s._ev&&s.status!=='cancel').length),list.some(s=>s.date===d&&s._ev)?'✿ івент':''].filter(Boolean).join(' · ')||'&nbsp;'}</div>`})),list,s=>s.date);
   }
   if(mode==='day'){
     const d=state.day||t; title=fmtDateW(d)+' '+parse(d).getFullYear();
-    const list=db.sessions.filter(s=>s.date===d);
+    const list=db.sessions.filter(s=>s.date===d).concat(calEvents().filter(s=>s.date===d));
     const specs=db.specialists.filter(x=>(x.active!==false||list.some(s=>sessSpec(s)===x.id))&&(!state.spFilter||x.id===state.spFilter));
     stats=plural(list.filter(s=>s.status!=='cancel').length,'сесія','сесії','сесій')+(multiSpec()?' · колонки — фахівці':'');
-    body=timeGrid(specs.map(x=>({key:x.id,date:d,spec:x.id,today:d===t,head:`<div style="display:flex;align-items:center;justify-content:center;gap:6px;--sc:${specColor(x.id)}"><i style="width:10px;height:10px;border-radius:50%;background:var(--sc);display:inline-block"></i><b style="font-weight:500;color:var(--dark)">${esc(x.name)}</b></div><div class="cnt">${plural(list.filter(s=>sessSpec(s)===x.id&&s.status!=='cancel').length,'сесія','сесії','сесій')}</div>`})),
-      list,s=>sessSpec(s),{item:s=>({s,st:toMin(s.time),en:toMin(s.time)+sessDur(s),spec:sessSpec(s),hideSpec:true})});
+    body=timeGrid(specs.map(x=>({key:x.id,date:d,spec:x.id,today:d===t,head:`<div style="display:flex;align-items:center;justify-content:center;gap:6px;--sc:${specColor(x.id)}"><i style="width:10px;height:10px;border-radius:50%;background:var(--sc);display:inline-block"></i><b style="font-weight:500;color:var(--dark)">${esc(x.name)}</b></div><div class="cnt">${plural(list.filter(s=>!s._ev&&sessSpec(s)===x.id&&s.status!=='cancel').length,'сесія','сесії','сесій')}${list.some(s=>s._ev&&s._ev.hostId===x.id)?' · ✿ івент':''}</div>`})),
+      list,s=>s._ev?s._ev.hostId:sessSpec(s),{hideSpec:true,item:s=>({s,st:toMin(s.time),en:toMin(s.time)+sessDur(s),spec:sessSpec(s),hideSpec:true})});
   }
   if(mode==='month'){
     const m=state.calMonth||t.slice(0,7); const [y,mo]=m.split('-').map(Number); title=MONTHS_N[mo-1]+' '+y;
     const first=monday(m+'-01'); const lastDay=iso(new Date(y,mo,0)); const cells=[]; for(let d=first; d<=lastDay || cells.length%7; d=addDays(d,1)) cells.push(d);
     const list=visibleSessions().filter(s=>s.date>=cells[0]&&s.date<=cells[cells.length-1]);
+    const evl=calEvents().filter(s=>s.date>=cells[0]&&s.date<=cells[cells.length-1]);
     const counts=cells.map(d=>list.filter(s=>s.date===d&&s.status!=='cancel').length); const max=Math.max(1,...counts);
     stats=plural(list.filter(s=>s.date.startsWith(m)&&s.status!=='cancel').length,'сесія','сесії','сесій')+' за місяць';
     body=`<div class="month">${['Пн','Вт','Ср','Чт','Пт','Сб','Нд'].map(x=>`<div class="wh">${x}</div>`).join('')}
-      ${cells.map((d,i)=>{ const ss=list.filter(s=>s.date===d).sort((a,b)=>a.time.localeCompare(b.time)); const show=ss.slice(0,4);
+      ${cells.map((d,i)=>{ const ss=evl.filter(s=>s.date===d).concat(list.filter(s=>s.date===d)).sort((a,b)=>a.time.localeCompare(b.time)); const show=ss.slice(0,4);
         return `<div class="mc ${d.startsWith(m)?'':'other'} ${d===t?'today':''}" data-act="gotoDay" data-date="${d}"><div class="md"><b>${parse(d).getDate()}</b>${counts[i]?`<span class="sub">${counts[i]}</span>`:''}</div>
           ${counts[i]?`<div class="heat" style="width:${counts[i]/max*100}%;opacity:${.25+.6*counts[i]/max}"></div>`:''}
-          ${show.map(s=>`<div class="me ${['cancel','noshow'].includes(s.status)?'x':''}" style="--sc:${specColor(sessSpec(s))}" data-act="editSession" data-id="${s.id}"><i></i>${esc(s.time)} <span>${esc(cname(s.clientId))}</span></div>`).join('')}
+          ${show.map(s=>s._ev?`<div class="me" style="--sc:${specColor(s._ev.hostId)};font-weight:500" data-act="editEvent" data-id="${s.id}"><i></i>${esc(s.time)} <span>✿ ${esc(s._ev.name)}</span></div>`:`<div class="me ${['cancel','noshow'].includes(s.status)?'x':''}" style="--sc:${specColor(sessSpec(s))}" data-act="editSession" data-id="${s.id}"><i></i>${esc(s.time)} <span>${esc(cname(s.clientId))}</span></div>`).join('')}
           ${ss.length>4?`<div class="more">ще ${ss.length-4}</div>`:''}</div>`;}).join('')}</div>`;
   }
   if(mode==='pattern'){
@@ -902,10 +922,10 @@ VIEWS_R.money = () => {
     <div class="card"><h3>Структура доходу</h3>${Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="row"><div class="grow">${esc(k)}<div style="height:4px;background:var(--c2);border-radius:2px;margin-top:5px"><div style="height:4px;background:var(--c3);border-radius:2px;width:${v/sInc*100}%"></div></div></div><div class="num">${money(v)}</div></div>`).join('')||'<div class="empty">Немає надходжень</div>'}</div>
   </div>
   <div class="grid g2">
-    <div class="card"><h3>Надходження</h3>${inc.map(i=>`<div class="row"><div class="sub" style="min-width:64px">${fmtDate(i.date)}</div><div class="grow">${esc(i.who||'')}<div class="sub">${esc(i.cat)}</div></div><div class="num" style="color:var(--ok)">+${money(i.amount)}</div>${i.kind==='sale'?`<button class="btn ghost sm" data-act="editSale" data-id="${i.id}">✎</button>`:''}</div>`).join('')||'<div class="empty">Немає</div>'}</div>
+    <div class="card"><h3>Надходження</h3>${inc.map(i=>`<div class="row"><div class="sub" style="min-width:64px">${fmtDate(i.date)}</div><div class="grow">${esc(i.who||'')}<div class="sub">${esc(i.cat)}</div></div><div class="num" style="color:var(--ok)">+${money(i.amount)}</div>${i.kind==='sale'?`<button class="btn ghost sm" data-act="editSale" data-id="${i.id}">✎</button>`:i.kind==='event'?`<button class="btn ghost sm" data-act="editEvent" data-id="${i.id}">✎</button>`:''}</div>`).join('')||'<div class="empty">Немає</div>'}</div>
     <div class="card"><h3>Витрати<span class="sp"></span>${recurringMissing(m).length?`<button class="btn ghost sm" data-act="addRecurring" data-m="${m}">+ Щомісячні (${recurringMissing(m).length})</button>`:''}</h3>
       <label class="drop" id="dropZone" style="display:block;border:1.5px dashed var(--c4);border-radius:6px;padding:12px;text-align:center;color:var(--light);cursor:pointer;margin-bottom:10px">📎 Перетягніть сюди квитанції (фото або PDF) або натисніть, щоб вибрати. Суму й дату буде заповнено автоматично.<input type="file" id="bulkFiles" accept="image/*,application/pdf" multiple hidden></label>
-      ${exp.map(e=>`<div class="row"><div class="sub" style="min-width:64px">${fmtDate(e.date)}</div><div class="grow">${esc(e.cat)}${e.specialistId&&e.cat===PAYOUT_CAT?' · '+esc(spec(e.specialistId)?.name||''):''} ${e.check?pill('перевірте','warn'):''}${e.recurring?' <span class="sub">↻</span>':''}<div class="sub">${esc(e.note||'')}</div></div>${e.fileId?`<a href="#" data-act="viewFile" data-id="${esc(e.fileId)}" title="Квитанція">📎</a>`:''}<div class="num">−${money(e.amount)}</div><button class="btn ghost sm" data-act="editExpense" data-id="${e.id}">✎</button></div>`).join('')||'<div class="empty">Немає</div>'}</div>
+      ${exp.map(e=>`<div class="row"><div class="sub" style="min-width:64px">${fmtDate(e.date)}</div><div class="grow">${esc(e.cat)}${e.specialistId&&e.cat===PAYOUT_CAT?' · '+esc(spec(e.specialistId)?.name||''):''}${e.eventId?' · <span class="sub">'+esc(evName(db.events.find(v=>v.id===e.eventId)||{}))+'</span>':''} ${e.check?pill('перевірте','warn'):''}${e.recurring?' <span class="sub">↻</span>':''}<div class="sub">${esc(e.note||'')}</div></div>${e.fileId?`<a href="#" data-act="viewFile" data-id="${esc(e.fileId)}" title="Квитанція">📎</a>`:''}<div class="num">−${money(e.amount)}</div><button class="btn ghost sm" data-act="editExpense" data-id="${e.id}">✎</button></div>`).join('')||'<div class="empty">Немає</div>'}</div>
   </div>
   ${(()=>{ const bc={}; exp.forEach(e=>bc[e.cat]=(bc[e.cat]||0)+ +e.amount); const en=Object.entries(bc).sort((a,b)=>b[1]-a[1]); return en.length?`<div class="card" style="margin-top:18px"><h3>Витрати за категоріями</h3>${en.map(([k,v])=>`<div class="row"><div class="grow">${esc(k)}<div style="height:4px;background:var(--c2);border-radius:2px;margin-top:5px"><div style="height:4px;background:var(--c1);border-radius:2px;width:${v/sExp*100}%"></div></div></div><div class="num">${money(v)}</div></div>`).join('')}</div>`:''; })()}`;
 };
@@ -914,6 +934,56 @@ function recurringMissing(m){
   const prev=db.expenses.filter(e=>e.recurring&&e.date<m+'-01');
   const latest={}; prev.forEach(e=>{ const k=e.cat+'|'+(e.note||'')+'|'+(e.specialistId||''); if(!latest[k]||latest[k].date<e.date) latest[k]=e; });
   return Object.values(latest).filter(e=>!db.expenses.some(x=>x.date.startsWith(m)&&x.cat===e.cat&&(x.note||'')===(e.note||'')&&(x.specialistId||'')===(e.specialistId||'')));
+}
+
+/* ---- Events ---- */
+VIEWS_R.events = () => {
+  const m=state.month; const [y,mo]=m.split('-').map(Number);
+  const shiftM=n=>{const d=new Date(y,mo-1+n,1);return d.getFullYear()+'-'+pad(d.getMonth()+1);};
+  const list=db.events.filter(e=>e.date.startsWith(m)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  const L=list.map(e=>({e,...eventStats(e)})); const S=k=>L.reduce((a,r)=>a+r[k],0);
+  const ppl=list.reduce((a,e)=>a+(+e.attended||0),0);
+  return `<div class="top"><h1>Івенти</h1><div class="sp"></div>
+    <button class="btn ghost sm" data-act="setMonth" data-m="${shiftM(-1)}">←</button>
+    <span style="font-family:var(--serif);font-size:22px;min-width:150px;text-align:center">${MONTHS_N[mo-1]} ${y}</span>
+    <button class="btn ghost sm" data-act="setMonth" data-m="${shiftM(1)}">→</button>
+    <button class="btn" data-act="newEvent">+ Івент</button></div>
+  <div class="grid g4" style="margin-bottom:18px">
+    <div class="card stat"><div class="lbl">Дохід</div><div class="val">${money(S('inc'))}</div><div class="hint">${plural(list.length,'івент','івенти','івентів')} · ${plural(ppl,'учасник','учасники','учасників')}</div></div>
+    <div class="card stat"><div class="lbl">Витрати</div><div class="val">${money(S('cost'))}</div><div class="hint">матеріали, реклама тощо</div></div>
+    <div class="card stat"><div class="lbl">Ведучим</div><div class="val">${money(S('pay'))}</div></div>
+    <div class="card stat"><div class="lbl">Результат</div><div class="val" style="color:${S('profit')<0?'var(--bad)':'var(--ok)'}">${money(S('profit'))}</div><div class="hint">дохід − витрати − ведучим</div></div>
+  </div>
+  <div class="card" style="padding:6px 12px;overflow-x:auto"><table class="tbl"><thead><tr><th>Дата</th><th>Івент</th><th>Ведуча</th><th class="num">Записались → прийшли</th><th class="num">Дохід</th><th class="num">Витрати</th><th class="num">Ведучій</th><th class="num">Результат</th></tr></thead><tbody>
+    ${L.map(r=>`<tr style="cursor:pointer" data-act="editEvent" data-id="${r.e.id}"><td>${fmtDate(r.e.date)}<div class="sub">${esc(r.e.time||'')}</div></td><td>${esc(r.e.name)}</td>
+      <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${specColor(r.e.hostId)};margin-right:6px"></span>${esc(spec(r.e.hostId)?.name||'')}</td>
+      <td class="num">${esc(r.e.registered??'')} → ${esc(r.e.attended??'')}</td><td class="num">${money(r.inc)}</td><td class="num">${money(r.cost)}</td><td class="num">${money(r.pay)}</td>
+      <td class="num" style="color:${r.profit<0?'var(--bad)':'var(--ok)'}">${money(r.profit)}</td></tr>`).join('')||'<tr><td colspan="8"><div class="empty">Немає івентів цього місяця</div></td></tr>'}
+  </tbody></table></div>
+  <div class="sub" style="margin-top:10px">Дохід івенту — усе, що заплатили учасники (передплати й доплати). Витрати й оплата ведучій — це витрати з позначкою «Стосується івенту»; вони ж входять у загальні фінанси.</div>`;
+};
+let returnEv=null;
+function eventForm(id,preset={}){
+  const e=id?db.events.find(x=>x.id===id):Object.assign({date:today(),time:'12:00',dur:120,hostId:defaultSpec()?.id,name:'',registered:'',attended:'',price:'',income:''},preset);
+  const st=id?eventStats(e):null, ex=id?evExp(e).sort((a,b)=>a.date.localeCompare(b.date)):[];
+  openModal(`<h2>${id?esc(e.name):'Новий івент'}<span class="sp"></span><button class="x" data-act="close">×</button></h2>
+  <div class="form">
+    <div class="full"><label>Назва</label><input name="name" value="${esc(e.name)}" placeholder="Напр.: Карта бажань"></div>
+    <div><label>Дата</label><input type="date" name="date" value="${esc(e.date)}"></div>
+    <div><label>Час</label><input type="time" name="time" value="${esc(e.time)}"></div>
+    <div><label>Тривалість, хв</label><input type="number" name="dur" value="${esc(e.dur||120)}"></div>
+    <div><label>Ведуча</label><select name="hostId">${activeSpecs(e.hostId).map(x=>opt(x.id,x.name,e.hostId)).join('')}</select></div>
+    <div><label>Записались</label><input type="number" name="registered" value="${esc(e.registered)}"></div>
+    <div><label>Прийшли</label><input type="number" name="attended" value="${esc(e.attended)}"></div>
+    <div><label>Ціна участі, грн</label><input type="number" name="price" value="${esc(e.price)}"></div>
+    <div><label>Отримано від учасників, грн</label><input type="number" name="income" value="${esc(e.income)}"></div>
+    <div class="full"><label>Нотатки (оплати, хто не прийшов)</label><textarea name="note" style="min-height:60px">${esc(e.note)}</textarea></div>
+  </div>
+  ${id?`<h3 style="margin:16px 0 6px;font-size:14px">Витрати й оплата ведучій<span class="sp"></span></h3>
+    ${ex.map(x=>`<div class="row"><div class="grow">${esc(x.cat)}${x.cat===PAYOUT_CAT?' · '+esc(spec(x.specialistId)?.name||''):''}<div class="sub">${esc(x.note||'')}</div></div><div class="num">−${money(x.amount)}</div><button class="btn ghost sm" data-act="evExpense" data-ev="${id}" data-id="${x.id}">✎</button></div>`).join('')||'<div class="empty">Немає витрат</div>'}
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost sm" data-act="evExpense" data-ev="${id}">+ Витрата</button><button class="btn ghost sm" data-act="evExpense" data-ev="${id}" data-pay="1">+ Оплата ведучій</button></div>
+    <div class="row" style="margin-top:12px;font-weight:500"><div class="grow">Результат: ${money(st.inc)} − ${money(st.cost)} − ${money(st.pay)}</div><div class="num" style="color:${st.profit<0?'var(--bad)':'var(--ok)'}">${money(st.profit)}</div></div>`:`<div class="sub" style="margin-top:10px">Після збереження тут можна додати витрати (матеріали, реклама) й оплату ведучій.</div>`}
+  <div class="actions">${id?`<button class="btn danger" data-act="delEvent" data-id="${id}">Видалити</button>`:''}<span class="sp"></span><button class="btn ghost" data-act="close">Закрити</button><button class="btn" data-act="saveEvent" data-id="${id||''}">Зберегти</button></div>`,true);
 }
 
 /* ---- Team (specialists) ---- */
@@ -932,14 +1002,14 @@ VIEWS_R.team = () => {
     <div class="card stat"><div class="lbl">Центру</div><div class="val" style="color:var(--ok)">${money(S('center'))}</div><div class="hint">${S('rev')?Math.round(S('center')/S('rev')*100)+'% від доходу':''}</div></div>
     <div class="card stat"><div class="lbl">До виплати</div><div class="val" style="color:${S('toPay')>0?'var(--bad)':'inherit'}">${money(S('toPay'))}</div><div class="hint">виплачено ${money(S('paid'))}</div></div>
   </div>
-  <div class="card" style="padding:6px 12px;overflow-x:auto;margin-bottom:18px"><table class="tbl"><thead><tr><th>Фахівець</th><th class="num">Сесій</th><th class="num">Клієнтів</th><th class="num">Дохід</th><th class="num">Фахівцю</th><th class="num">Центру</th><th style="min-width:120px">Розподіл</th><th class="num">До виплати</th><th></th></tr></thead><tbody>
+  <div class="card" style="padding:6px 12px;overflow-x:auto;margin-bottom:18px"><table class="tbl"><thead><tr><th>Фахівець</th><th class="num">Сесій</th><th class="num">Клієнтів</th><th class="num">Івенти</th><th class="num">Дохід</th><th class="num">Фахівцю</th><th class="num">Центру</th><th style="min-width:120px">Розподіл</th><th class="num">До виплати</th><th></th></tr></thead><tbody>
     ${T.map(r=>`<tr><td><div style="font-weight:400;cursor:pointer" data-act="editSpec" data-id="${r.x.id}">${esc(r.x.name)}${r.x.active===false?' <span class="sub">(не працює)</span>':''}</div><div class="sub">${esc(r.x.role||'')} · ${ruleText(r.x)}</div></td>
-      <td class="num">${r.done}${r.planned?` <span class="sub">+${r.planned}</span>`:''}</td><td class="num">${r.clients}</td><td class="num">${money(r.rev)}</td><td class="num">${money(r.pay)}</td><td class="num" style="color:var(--ok)">${money(r.center)}</td>
+      <td class="num">${r.done}${r.planned?` <span class="sub">+${r.planned}</span>`:''}</td><td class="num">${r.clients}</td><td class="num">${r.events?r.events+(r.evPay?`<div class="sub">${money(r.evPay)}</div>`:''):'—'}</td><td class="num">${money(r.rev)}</td><td class="num">${money(r.pay)}</td><td class="num" style="color:var(--ok)">${money(r.center)}</td>
       <td>${r.rev?`<div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--c2)" title="фахівцю ${Math.round(r.pay/r.rev*100)}% · центру ${Math.round(r.center/r.rev*100)}%"><div style="width:${r.pay/r.rev*100}%;background:var(--c1)"></div><div style="flex:1;background:var(--c3)"></div></div>`:''}</td>
       <td class="num" style="color:${r.toPay>0?'var(--bad)':'var(--light)'}">${r.toPay?money(r.toPay):'—'}</td>
       <td style="white-space:nowrap">${r.toPay>0?`<button class="btn sm" data-act="payoutSpec" data-id="${r.x.id}" data-amount="${r.toPay}">Виплатити</button> `:''}<button class="btn ghost sm" data-act="editSpec" data-id="${r.x.id}">✎</button></td></tr>`).join('')}
   </tbody></table></div>
-  <div class="sub">Сірий — частка фахівця, коричневий — частка центру. Враховуються проведені сесії та неявки. Сесії з пакета рахуються як ціна пакета, поділена на кількість сесій. Виплати записуються у витрати з категорією «${PAYOUT_CAT}».</div>`;
+  <div class="sub">Сірий — частка фахівця, коричневий — частка центру. Враховуються проведені сесії та неявки. Сесії з пакета рахуються як ціна пакета, поділена на кількість сесій. Виплати записуються у витрати з категорією «${PAYOUT_CAT}». Оплата за івенти показана окремо в колонці «Івенти» й не входить у «До виплати» за сесії.</div>`;
 };
 
 /* ---- Settings ---- */
@@ -1096,11 +1166,12 @@ function sessionClash(x){
 /* ---- Import (merge) ---- */
 async function importMerge(d){
   if(!d || d.type!=='psy-crm-import') return toast('Це не файл імпорту CRM');
-  const n={sp:0,cl:0,ss:0,ex:0,up:0}; const spMap={}, low=v=>String(v||'').trim().toLowerCase();
+  const n={sp:0,cl:0,ss:0,ex:0,ev:0,up:0,rm:0}; const spMap={}, low=v=>String(v||'').trim().toLowerCase();
   (d.specialists||[]).forEach(x=>{
     let e=db.specialists.find(z=>low(z.name)===low(x.name));
     if(!e){ e={id:uid(),name:x.name,role:x.role||'',payType:x.payType||'percent',payValue:+x.payValue||0,prices:x.prices||{},notes:x.notes||'',active:x.active!==false}; db.specialists.push(e); n.sp++; }
-    else { if(x.notes && !(e.notes||'').includes(x.notes)) e.notes=((e.notes||'')+'\n'+x.notes).trim();
+    else { if(x.replaceNote && x.notes && (e.notes||'').includes(x.replaceNote)) e.notes=e.notes.replace(x.replaceNote,x.notes);
+      else if(x.notes && !(e.notes||'').includes(x.notes)) e.notes=((e.notes||'')+'\n'+x.notes).trim();
       if(d.updateRates){ ['payType','payValue','prices','role'].forEach(k=>{ if(x[k]!==undefined) e[k]=k==='payValue'?+x[k]:x[k]; }); n.up++; } }
     spMap[x.key||x.name]=e.id;
   });
@@ -1123,13 +1194,25 @@ async function importMerge(d){
       status:x.status||'done',price:+x.price||0,payout:+x.payout||0,payoutManual:true,paid:!!x.paid,paidDate:x.paid?(x.paidDate||x.date):'',note:x.note||''});
     n.ss++;
   });
+  const evMap={};
+  (d.events||[]).forEach(x=>{
+    let e=db.events.find(z=>z.importKey===x.key);
+    const v={name:x.name,date:x.date,time:x.time||'',dur:+x.dur||120,hostId:spMap[x.host]||defaultSpec()?.id,registered:x.registered??'',attended:x.attended??'',price:+x.price||0,income:+x.income||0,note:x.note||''};
+    if(e){ if(d.updateRates){ Object.assign(e,v); n.up++; } } else { e=Object.assign({id:uid(),importKey:x.key},v); db.events.push(e); n.ev++; }
+    evMap[x.key]=e.id;
+  });
   (d.expenses||[]).forEach(x=>{
-    if(x.key && db.expenses.some(z=>z.importKey===x.key)) return;
-    db.expenses.push({id:uid(),importKey:x.key,date:x.date,cat:x.cat||'Інше',amount:+x.amount||0,note:x.note||'',specialistId:spMap[x.specialist]||undefined,check:!!x.check});
+    const v={date:x.date,cat:x.cat||'Інше',amount:+x.amount||0,note:x.note||'',specialistId:spMap[x.specialist]||undefined,eventId:evMap[x.event]||undefined};
+    const e0=x.key&&db.expenses.find(z=>z.importKey===x.key);
+    if(e0){ if(d.updateRates){ Object.assign(e0,v); n.up++; } return; }
+    db.expenses.push(Object.assign({id:uid(),importKey:x.key,check:!!x.check},v));
     n.ex++;
   });
+  // прибрати записи, які в попередньому файлі імпорту були внесені помилково
+  (d.removeSessions||[]).forEach(k=>{ const i=db.sessions.findIndex(z=>z.importKey===k); if(i>=0){ db.sessions.splice(i,1); n.rm++; } });
+  (d.removeClients||[]).forEach(code=>{ const c=db.clients.find(z=>z.code===code); if(c && !db.sessions.some(s=>s.clientId===c.id) && !db.packages.some(p=>p.clientId===c.id) && !db.sales.some(p=>p.clientId===c.id)){ db.clients=db.clients.filter(z=>z!==c); n.rm++; } });
   save(); render();
-  toast(`Імпорт: ${plural(n.sp,'фахівець','фахівці','фахівців')}, ${plural(n.cl,'клієнт','клієнти','клієнтів')}, ${plural(n.ss,'сесія','сесії','сесій')}, ${plural(n.ex,'витрата','витрати','витрат')} додано${n.up?`, ${n.up} записів оновлено`:''}`);
+  toast(`Імпорт: ${plural(n.sp,'фахівець','фахівці','фахівців')}, ${plural(n.cl,'клієнт','клієнти','клієнтів')}, ${plural(n.ss,'сесія','сесії','сесій')}, ${plural(n.ex,'витрата','витрати','витрат')}, ${plural(n.ev,'івент','івенти','івентів')} додано${n.up?`, ${n.up} записів оновлено`:''}${n.rm?`, ${n.rm} прибрано`:''}`);
 }
 
 /* ---- Package form ---- */
@@ -1177,6 +1260,7 @@ function expenseForm(id,preset={}){
     <div><label>Категорія</label><select name="cat" id="eCat">${EXP_CATS.map(c=>opt(c,c,e.cat)).join('')}${EXP_CATS.includes(e.cat)?'':opt(e.cat,e.cat,e.cat)}</select></div>
     <div><label>Сума, грн</label><input type="number" name="amount" id="eAmount" value="${esc(e.amount)}"></div>
     <div id="eSpecRow" class="full" style="${e.cat===PAYOUT_CAT?'':'display:none'}"><label>Кому виплата</label><select name="specialistId">${db.specialists.map(x=>opt(x.id,x.name,e.specialistId)).join('')}</select></div>
+    ${db.events.length?`<div class="full"><label>Стосується івенту</label><select name="eventId"><option value="">— ні —</option>${db.events.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(v=>opt(v.id,fmtDate(v.date)+' · '+evName(v),e.eventId)).join('')}</select></div>`:''}
     <div><label>Дата</label><input type="date" name="date" id="eDate" value="${esc(e.date)}"></div>
     <div><label>Коментар</label><input name="note" id="eNote" value="${esc(e.note)}" placeholder="Напр.: оренда кабінету, грудень"></div>
     <div class="full"><label class="check"><input type="checkbox" name="recurring" ${e.recurring?'checked':''}> Щомісячна витрата (оренда, комуналка, підписки)</label></div>
@@ -1245,7 +1329,7 @@ function specialistForm(id){
 /* ================== ACTIONS ================== */
 let returnTo=null; // reopen client card after nested form
 const A = {
-  close(){ closeModal(); pendingSession=null; if(returnTo){ const r=returnTo; returnTo=null; clientCard(r); } },
+  close(){ closeModal(); pendingSession=null; if(returnEv){ const r=returnEv; returnEv=null; if(db.events.some(e=>e.id===r)) return eventForm(r); } if(returnTo){ const r=returnTo; returnTo=null; clientCard(r); } },
   newClient(el){ returnTo=null; clientForm(null, el.dataset.status?{status:el.dataset.status}:{}); },
   editClient(el){ returnTo=el.dataset.id; clientForm(el.dataset.id); },
   openClient(el){ returnTo=null; cardTab='sessions'; clientCard(el.dataset.id); },
@@ -1308,11 +1392,21 @@ const A = {
     if(el.dataset.id) Object.assign(db.sales.find(s=>s.id===el.dataset.id),f); else db.sales.push(Object.assign({id:uid()},f));
     save(); toast('Збережено'); A.close(); render(); },
   async delSale(el){ if(!await ask('Видалити продаж?')) return; db.sales=db.sales.filter(s=>s.id!==el.dataset.id); save(); A.close(); render(); },
+  newEvent(){ eventForm(null,{date:state.month===today().slice(0,7)?today():state.month+'-01'}); },
+  editEvent(el,ev){ ev&&ev.stopPropagation&&ev.stopPropagation(); eventForm(el.dataset.id); },
+  saveEvent(el){ const f=formData(); if(!f.name) return toast('Вкажіть назву'); ['dur','price','income'].forEach(k=>f[k]=+f[k]||0);
+    ['registered','attended'].forEach(k=>f[k]=f[k]===''?'':+f[k]);
+    let id=el.dataset.id; if(id) Object.assign(db.events.find(e=>e.id===id),f); else { id=uid(); db.events.push(Object.assign({id},f)); }
+    save(); render(); eventForm(id); toast('Збережено'); },
+  async delEvent(el){ if(!await ask('Видалити івент? Його витрати лишаться у фінансах без привʼязки.')) return; const id=el.dataset.id;
+    db.events=db.events.filter(e=>e.id!==id); db.expenses.forEach(x=>{ if(x.eventId===id) delete x.eventId; }); save(); closeModal(); render(); },
+  evExpense(el){ const e=db.events.find(x=>x.id===el.dataset.ev); returnEv=e.id;
+    if(el.dataset.id) expenseForm(el.dataset.id); else expenseForm(null,el.dataset.pay?{cat:PAYOUT_CAT,specialistId:e.hostId,eventId:e.id,date:e.date,note:'Оплата за івент «'+e.name+'»'}:{cat:'Матеріали',eventId:e.id,date:e.date}); },
   newExpense(){ expenseForm(); }, editExpense(el){ expenseForm(el.dataset.id); },
   saveExpense(el){ const f=formData(); f.amount=+f.amount||0; if(!f.amount) return toast('Вкажіть суму');
-    if(f.cat!==PAYOUT_CAT) delete f.specialistId; f.check=false;
+    if(f.cat!==PAYOUT_CAT) delete f.specialistId; if(!f.eventId) delete f.eventId; f.check=false;
     if(el.dataset.id) Object.assign(db.expenses.find(e=>e.id===el.dataset.id),f); else db.expenses.push(Object.assign({id:uid()},f));
-    save(); closeModal(); render(); toast('Збережено'); filesGC(); },
+    save(); closeModal(); render(); toast('Збережено'); filesGC(); if(returnEv){ const r=returnEv; returnEv=null; eventForm(r); } },
   viewFile(el,ev){ ev.preventDefault(); viewFile(el.dataset.id); },
   closeFile(){ $('#askRoot').innerHTML=''; },
   addRecurring(el){ const m=el.dataset.m; const list=recurringMissing(m);
@@ -1331,7 +1425,7 @@ const A = {
   payoutSpec(el){ expenseForm(null,{cat:PAYOUT_CAT,specialistId:el.dataset.id,amount:+el.dataset.amount,date:today(),note:'Виплата за '+MONTHS_N[+state.month.slice(5)-1].toLowerCase()}); },
   savePrefix(){ const v=$('#codePrefix').value.trim(); if(!v) return toast('Вкажіть префікс'); const old=db.settings.codePrefix; db.settings.codePrefix=v;
     db.clients.forEach(c=>{ if(c.code&&c.code.startsWith(old)) c.code=v+c.code.slice(old.length); }); save(); render(); toast('Коди оновлено'); },
-  async delExpense(el){ if(!await ask('Видалити витрату?')) return; db.expenses=db.expenses.filter(e=>e.id!==el.dataset.id); save(); closeModal(); render(); filesGC(); },
+  async delExpense(el){ if(!await ask('Видалити витрату?')) return; db.expenses=db.expenses.filter(e=>e.id!==el.dataset.id); if(returnEv){ save(); const r=returnEv; returnEv=null; render(); return eventForm(r); } save(); closeModal(); render(); filesGC(); },
   moveLead(el){ moveLeadTo(el.dataset.id, el.dataset.to); },
   bookLead(el){ bookLead(el.dataset.id); },
   syncNow(){ syncLeads(true); },
