@@ -256,8 +256,11 @@ const CLIENT_ST = ['booked','active','pause','done'];
 const SESSION_ST = {plan:{t:'Заплановано',c:'warn'},done:{t:'Проведено',c:'ok'},cancel:{t:'Скасовано',c:''},noshow:{t:'Не прийшов(ла)',c:'bad'}};
 const FORMATS = ['Онлайн (Zoom)','Онлайн (Google Meet)','Онлайн (Telegram)','Офлайн'];
 const PAY_METHODS = ['Картка monobank','Готівка','Інше'];
-const EXP_CATS = ['Оренда','Комунальні послуги','Виплата фахівцю','Супервізія','Особиста терапія','Навчання','Реклама','Сервіси / підписки','Податки','Обладнання / канцелярія','Матеріали','Пригощання','Інше'];
+const EXP_CATS = ['Оренда','Комунальні послуги','Виплата фахівцю','Супервізія','Особиста терапія','Навчання','Реклама','Сервіси / підписки','Податки','Обладнання / канцелярія','Маркетинг','Матеріали','Пригощання','Вилучення власниці','Інше'];
 const PAYOUT_CAT = 'Виплата фахівцю';
+const WITHDRAW_CAT = 'Вилучення власниці';   // перекази собі — не витрата простору, показуються окремо
+const RENT_PRODUCT = 'Оренда кабінету';      // дохід від здачі кабінету в оренду
+const realExp = e => e.cat!==WITHDRAW_CAT;
 
 /* ---------------- storage ---------------- */
 function blank(){
@@ -274,6 +277,9 @@ function migrate(){
   db.settings=Object.assign(b.settings,db.settings||{});
   ['clients','sessions','packages','sales','expenses','events'].forEach(k=>{ if(!Array.isArray(db[k])) db[k]=[]; });
   db.clients.forEach(c=>{ if(!c.code) c.code=nextCode(); });
+  if(!Array.isArray(db.products)) db.products=[];
+  if(!db.products.some(p=>p.name===RENT_PRODUCT)) db.products.push({id:'rent',name:RENT_PRODUCT,price:0});
+  if(!Array.isArray(db.settings.fixedPlan)) db.settings.fixedPlan=[];
 }
 function nextCode(){
   const pre=db.settings.codePrefix||'К-';
@@ -469,9 +475,12 @@ async function exportExcel(month){
   add('Витрати',[['Дата','Категорія','Фахівець','Сума, грн','Коментар','Івент','Квитанція','Щомісячна'],...db.expenses.filter(e=>inM(e.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(e=>[e.date,e.cat,e.specialistId?(spec(e.specialistId)?.name||''):'',+e.amount,e.note||'',e.eventId?evName(db.events.find(v=>v.id===e.eventId)||{}):'',e.fileId?'є':'',e.recurring?'так':''])],[11,22,22,12,40,20,10,10]);
   add('Івенти',[['Дата','Час','Івент','Ведуча','Записались','Прийшли','Ціна участі, грн','Дохід, грн','Витрати, грн','Ведучій, грн','Результат, грн','Нотатки'],
     ...db.events.filter(e=>inM(e.date)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(e=>{const t=eventStats(e); return [e.date,e.time||'',e.name,spec(e.hostId)?.name||'',e.registered??'',e.attended??'',+e.price||0,t.inc,t.cost,t.pay,t.profit,e.note||''];})],[11,7,22,22,10,10,12,12,12,12,12,40]);
-  const inc=incomes().filter(i=>inM(i.date)).reduce((a,i)=>a+i.amount,0), ex=db.expenses.filter(e=>inM(e.date)).reduce((a,e)=>a+ +e.amount,0);
-  const byCat={}; db.expenses.filter(e=>inM(e.date)).forEach(e=>byCat[e.cat]=(byCat[e.cat]||0)+ +e.amount);
+  const inc=incomes().filter(i=>inM(i.date)).reduce((a,i)=>a+i.amount,0), ex=db.expenses.filter(e=>inM(e.date)&&realExp(e)).reduce((a,e)=>a+ +e.amount,0);
+  const byCat={}; db.expenses.filter(e=>inM(e.date)&&realExp(e)).forEach(e=>byCat[e.cat]=(byCat[e.cat]||0)+ +e.amount);
   add('Підсумок',[['Показник','Сума, грн'],['Період',month?MONTHS_N[+month.slice(5)-1]+' '+month.slice(0,4):'Весь час'],['Дохід',inc],['Витрати',ex],['Чистий дохід',inc-ex],[''],['Витрати за категоріями',''],...Object.entries(byCat).sort((a,b)=>b[1]-a[1])],[28,14]);
+  if(month){ const F=finMonth(month); add('Аналітика',[['Показник','Сума, грн'],['Ваші особисті консультації',F.own],[''],['ПРОСТІР',''],['Клієнти фахівців',F.spec],['Івенти',F.event],['Оренда кабінету',F.rent],['Продукти',F.prod],
+    ['Виплати фахівцям',-F.payout],['Оплата ведучим івентів',-F.evHost],['Витрати на івенти',-F.evCost],['Простір заробив',F.contrib],...Object.entries(F.opexBy).map(([k,v])=>[k,-v]),
+    ['Результат простору',Math.round(F.spaceNet*100)/100],['Разом із вашими консультаціями',Math.round(F.total*100)/100],[''],['Ще не виплачено фахівцям',F.owed],['Ви взяли собі',F.withdraw],['План постійних витрат',(db.settings.fixedPlan||[]).reduce((a,x)=>a+(+x.amount||0),0)]],[34,14]); }
   add('Клієнти',[['Код','Імʼя','Статус','Фахівець','Телефон','Telegram','Instagram','Email','Джерело','Кампанія','Дата звернення','Запит','Проведено сесій','Сплачено, грн','Борг, грн'],
     ...db.clients.slice().sort((a,b)=>String(a.code).localeCompare(String(b.code))).map(c=>{const x=clientStats(c.id); return [c.code||'',c.name,STATUSES[c.status]?.t||'',spec(c.specialistId)?.name||'',c.phone||'',c.tg||'',c.ig||'',c.email||'',c.source||'',c.campaign||'',c.created||'',c.request||'',x.count,x.paid,x.debt];})],[9,22,14,22,16,16,16,20,22,22,12,40,10,12,10]);
   XLSX.writeFile(wb,`CRM-${month||'усі-дані'}-${today()}.xlsx`);
@@ -663,6 +672,7 @@ const VIEWS = [
   {id:'clients', t:'Клієнти',      ic:'☺'},
   {id:'leads',   t:'Заявки',       ic:'✉'},
   {id:'money',   t:'Фінанси',      ic:'₴'},
+  {id:'analytics',t:'Аналітика',   ic:'◑'},
   {id:'events',  t:'Івенти',       ic:'✿'},
   {id:'team',    t:'Фахівці',      ic:'✦'},
   {id:'settings',t:'Налаштування', ic:'⚙'},
@@ -690,7 +700,7 @@ VIEWS_R.dash = () => {
   const weekEnd=addDays(t,7);
   const upcoming=db.sessions.filter(s=>s.status==='plan' && s.date>t && s.date<=weekEnd).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   const inc=incomes().filter(i=>i.date.startsWith(m)).reduce((a,i)=>a+i.amount,0);
-  const exp=db.expenses.filter(e=>e.date.startsWith(m)).reduce((a,e)=>a+ +e.amount,0);
+  const exp=db.expenses.filter(e=>e.date.startsWith(m)&&realExp(e)).reduce((a,e)=>a+ +e.amount,0);
   const doneM=db.sessions.filter(s=>s.date.startsWith(m)&&s.status==='done').length;
   const active=db.clients.filter(c=>c.status==='active').length;
   const newLeads=db.clients.filter(c=>c.status==='new');
@@ -899,7 +909,7 @@ VIEWS_R.money = () => {
   const all=incomes();
   const inc=all.filter(i=>i.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date));
   const exp=db.expenses.filter(e=>e.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date));
-  const sInc=inc.reduce((a,i)=>a+i.amount,0), sExp=exp.reduce((a,e)=>a+ +e.amount,0);
+  const sInc=inc.reduce((a,i)=>a+i.amount,0), sExp=exp.filter(realExp).reduce((a,e)=>a+ +e.amount,0), sWd=exp.filter(e=>!realExp(e)).reduce((a,e)=>a+ +e.amount,0);
   const byCat={}; inc.forEach(i=>byCat[i.cat]=(byCat[i.cat]||0)+i.amount);
   const months=[...Array(6)].map((_,i)=>{const d=new Date(y,mo-1-5+i,1);return d.getFullYear()+'-'+pad(d.getMonth()+1);});
   const vals=months.map(k=>all.filter(i=>i.date.startsWith(k)).reduce((a,i)=>a+i.amount,0));
@@ -913,7 +923,7 @@ VIEWS_R.money = () => {
     <button class="btn ghost" data-act="excelMonth" data-m="${m}">⤓ Excel</button><button class="btn ghost" data-act="newSale">+ Продаж</button><button class="btn" data-act="newExpense">+ Витрата</button></div>
   <div class="grid g4" style="margin-bottom:18px">
     <div class="card stat"><div class="lbl">Дохід</div><div class="val">${money(sInc)}</div><div class="hint">${plural(inc.length,'надходження','надходження','надходжень')}</div></div>
-    <div class="card stat"><div class="lbl">Витрати</div><div class="val">${money(sExp)}</div></div>
+    <div class="card stat"><div class="lbl">Витрати</div><div class="val">${money(sExp)}</div>${sWd?`<div class="hint">окремо: ви взяли собі ${money(sWd)}</div>`:''}</div>
     <div class="card stat"><div class="lbl">Чистий дохід</div><div class="val" style="color:${sInc-sExp<0?'var(--bad)':'var(--ok)'}">${money(sInc-sExp)}</div></div>
     <div class="card stat"><div class="lbl">Очікує оплати</div><div class="val">${money(debts.reduce((a,x)=>a+x.d,0))}</div><div class="hint">за всі місяці</div></div>
   </div>
@@ -927,7 +937,7 @@ VIEWS_R.money = () => {
       <label class="drop" id="dropZone" style="display:block;border:1.5px dashed var(--c4);border-radius:6px;padding:12px;text-align:center;color:var(--light);cursor:pointer;margin-bottom:10px">📎 Перетягніть сюди квитанції (фото або PDF) або натисніть, щоб вибрати. Суму й дату буде заповнено автоматично.<input type="file" id="bulkFiles" accept="image/*,application/pdf" multiple hidden></label>
       ${exp.map(e=>`<div class="row"><div class="sub" style="min-width:64px">${fmtDate(e.date)}</div><div class="grow">${esc(e.cat)}${e.specialistId&&e.cat===PAYOUT_CAT?' · '+esc(spec(e.specialistId)?.name||''):''}${e.eventId?' · <span class="sub">'+esc(evName(db.events.find(v=>v.id===e.eventId)||{}))+'</span>':''} ${e.check?pill('перевірте','warn'):''}${e.recurring?' <span class="sub">↻</span>':''}<div class="sub">${esc(e.note||'')}</div></div>${e.fileId?`<a href="#" data-act="viewFile" data-id="${esc(e.fileId)}" title="Квитанція">📎</a>`:''}<div class="num">−${money(e.amount)}</div><button class="btn ghost sm" data-act="editExpense" data-id="${e.id}">✎</button></div>`).join('')||'<div class="empty">Немає</div>'}</div>
   </div>
-  ${(()=>{ const bc={}; exp.forEach(e=>bc[e.cat]=(bc[e.cat]||0)+ +e.amount); const en=Object.entries(bc).sort((a,b)=>b[1]-a[1]); return en.length?`<div class="card" style="margin-top:18px"><h3>Витрати за категоріями</h3>${en.map(([k,v])=>`<div class="row"><div class="grow">${esc(k)}<div style="height:4px;background:var(--c2);border-radius:2px;margin-top:5px"><div style="height:4px;background:var(--c1);border-radius:2px;width:${v/sExp*100}%"></div></div></div><div class="num">${money(v)}</div></div>`).join('')}</div>`:''; })()}`;
+  ${(()=>{ const bc={}; exp.filter(realExp).forEach(e=>bc[e.cat]=(bc[e.cat]||0)+ +e.amount); const en=Object.entries(bc).sort((a,b)=>b[1]-a[1]); return en.length?`<div class="card" style="margin-top:18px"><h3>Витрати за категоріями</h3>${en.map(([k,v])=>`<div class="row"><div class="grow">${esc(k)}<div style="height:4px;background:var(--c2);border-radius:2px;margin-top:5px"><div style="height:4px;background:var(--c1);border-radius:2px;width:${v/sExp*100}%"></div></div></div><div class="num">${money(v)}</div></div>`).join('')}</div>`:''; })()}`;
 };
 
 function recurringMissing(m){
@@ -985,6 +995,123 @@ function eventForm(id,preset={}){
     <div class="row" style="margin-top:12px;font-weight:500"><div class="grow">Результат: ${money(st.inc)} − ${money(st.cost)} − ${money(st.pay)}</div><div class="num" style="color:${st.profit<0?'var(--bad)':'var(--ok)'}">${money(st.profit)}</div></div>`:`<div class="sub" style="margin-top:10px">Після збереження тут можна додати витрати (матеріали, реклама) й оплату ведучій.</div>`}
   <div class="actions">${id?`<button class="btn danger" data-act="delEvent" data-id="${id}">Видалити</button>`:''}<span class="sp"></span><button class="btn ghost" data-act="close">Закрити</button><button class="btn" data-act="saveEvent" data-id="${id||''}">Зберегти</button></div>`,true);
 }
+
+/* ---- Financial analytics ---- */
+const OWNER_ID='owner';
+const COL_OWN='#A9642F', COL_SPACE='#2F6FB0';   // перевірено на колірну сліпоту (validate_palette)
+const isOwnerSpec = id => id===OWNER_ID;
+// кожне надходження: «ваші консультації» чи гроші простору (і звідки саме)
+function incKind(i){
+  if(i.kind==='session'){ const s=db.sessions.find(x=>x.id===i.id); return isOwnerSpec(s&&sessSpec(s))?'own':'spec'; }
+  if(i.kind==='package'){ const p=db.packages.find(x=>x.id===i.id); return isOwnerSpec(client(p?.clientId)?.specialistId||OWNER_ID)?'own':'spec'; }
+  if(i.kind==='event') return 'event';
+  const s=db.sales.find(x=>x.id===i.id);
+  if(s&&s.product===RENT_PRODUCT) return 'rent';
+  if(s&&s.clientId&&/консульт|пакет|сесі/i.test(s.product||'')) return isOwnerSpec(client(s.clientId)?.specialistId)?'own':'spec';
+  return 'prod';
+}
+function finMonth(m){
+  const r={own:0,spec:0,event:0,rent:0,prod:0,payout:0,evHost:0,evCost:0,opex:0,withdraw:0,opexBy:{}};
+  incomes().filter(i=>i.date.startsWith(m)).forEach(i=>{ r[incKind(i)]+=i.amount; });
+  db.expenses.filter(e=>e.date.startsWith(m)).forEach(e=>{ const a=+e.amount||0;
+    if(e.cat===WITHDRAW_CAT) r.withdraw+=a;
+    else if(e.cat===PAYOUT_CAT) r[e.eventId?'evHost':'payout']+=a;
+    else if(e.eventId) r.evCost+=a;
+    else { r.opex+=a; r.opexBy[e.cat]=(r.opexBy[e.cat]||0)+a; } });
+  r.spaceInc=r.spec+r.event+r.rent+r.prod;
+  r.contrib=r.spaceInc-r.payout-r.evHost-r.evCost;       // що лишається простору до постійних витрат
+  r.spaceNet=r.contrib-r.opex;
+  r.total=r.own+r.spaceNet;
+  const T=teamStats(m).filter(x=>!isOwnerSpec(x.x.id));
+  r.owed=T.reduce((a,x)=>a+Math.max(0,x.toPay),0);
+  return r;
+}
+// скільки центр заробляє з однієї сесії кожного фахівця
+function specMargins(){
+  // фахівці без заданої ставки (0 %) не враховуються — інакше здавалося б, що центру йде вся ціна
+  return db.specialists.filter(x=>x.active!==false&&!isOwnerSpec(x.id)&&+x.payValue>0).map(x=>{ const pr=specPrice(x.id,'ind'), pay=payoutCalc(x.id,pr,'ind'); return {x,pr,pay,mg:pr-pay}; }).filter(o=>o.pr>0&&o.mg>0);
+}
+function ownerAvgPrice(){
+  const ss=db.sessions.filter(s=>isOwnerSpec(sessSpec(s))&&billable(s)&&!s.packageId&&s.date>=addDays(today(),-120));
+  return ss.length?Math.round(ss.reduce((a,s)=>a+ +s.price,0)/ss.length):specPrice(OWNER_ID,'ind');
+}
+VIEWS_R.analytics = () => {
+  const m=state.month; const [y,mo]=m.split('-').map(Number);
+  const shiftM=n=>{const d=new Date(y,mo-1+n,1);return d.getFullYear()+'-'+pad(d.getMonth()+1);};
+  const F=finMonth(m);
+  const plan=db.settings.fixedPlan||[]; const P=plan.reduce((a,x)=>a+(+x.amount||0),0);
+  const target=Math.max(P,F.opex); const left=Math.max(0,target-F.contrib);
+  const M=specMargins(); const avg=M.length?M.reduce((a,o)=>a+o.mg,0)/M.length:0; const oavg=ownerAvgPrice();
+  const neg=v=>v<0?'var(--bad)':'var(--ok)';
+  const line=(t,v,o={})=>`<div class="row" style="${o.b?'font-weight:500;border-top:1px solid var(--c2)':''}"><div class="grow" style="${o.ind?'padding-left:16px':''}">${t}${o.sub?`<div class="sub">${o.sub}</div>`:''}</div><div class="num" style="${o.c?'color:'+o.c:''}">${o.sign&&v>0?o.sign:''}${money(v)}</div></div>`;
+  // динаміка
+  const months=[...Array(6)].map((_,i)=>shiftM(i-5)); const H=months.map(finMonth);
+  const max=Math.max(1,...H.map(h=>h.own+h.spaceInc));
+  const bars=months.map((k,i)=>{ const h=H[i]; const a=h.own/max*150, b=h.spaceInc/max*150;
+    return `<div class="bar ${k===m?'cur':''}" data-tip="${esc(MONTHS_N[+k.slice(5)-1]+' '+k.slice(0,4))}: ваші консультації ${money(h.own)} · простір ${money(h.spaceInc)} · результат простору ${money(h.spaceNet)}">
+      <div class="v">${h.own+h.spaceInc?Math.round((h.own+h.spaceInc)/100)/10+'k':''}</div>
+      <div style="width:100%;max-width:54px;display:flex;flex-direction:column;gap:2px">${b?`<div style="height:${b}px;background:${COL_SPACE};border-radius:4px 4px 0 0"></div>`:''}${a?`<div style="height:${a}px;background:${COL_OWN};border-radius:${b?0:'4px 4px'} 0 0"></div>`:''}</div>
+      <div class="l">${MONTHS_N[+k.slice(5)-1].slice(0,3)}</div></div>`; }).join('');
+  // структура доходу простору
+  const T=teamStats(m).filter(x=>!isOwnerSpec(x.x.id)&&x.rev);
+  const evs=db.events.filter(e=>e.date.startsWith(m)).map(e=>({e,...eventStats(e)}));
+  const src=[...T.map(x=>[esc(x.x.name),x.center,`${plural(x.done,'сесія','сесії','сесій')} · дохід ${money(x.rev)}, фахівцю ${money(x.pay)}`]),
+    ...evs.map(o=>['✿ '+esc(o.e.name)+' '+fmtDate(o.e.date),o.profit,`${esc(o.e.attended??'')} учасн. · дохід ${money(o.inc)}, витрати ${money(o.cost+o.pay)}`]),
+    ...(F.rent?[['Оренда кабінету',F.rent,'']]:[]),...(F.prod?[['Продукти',F.prod,'']]:[])].sort((a,b)=>b[1]-a[1]);
+  const smax=Math.max(1,...src.map(x=>Math.abs(x[1])));
+  return `<div class="top"><h1>Аналітика</h1><div class="sp"></div>
+    <button class="btn ghost sm" data-act="setMonth" data-m="${shiftM(-1)}">←</button>
+    <span style="font-family:var(--serif);font-size:22px;min-width:150px;text-align:center">${MONTHS_N[mo-1]} ${y}</span>
+    <button class="btn ghost sm" data-act="setMonth" data-m="${shiftM(1)}">→</button>
+    <button class="btn ghost" data-act="excelMonth" data-m="${m}">⤓ Excel</button></div>
+  <div class="grid g4" style="margin-bottom:18px">
+    <div class="card stat"><div class="lbl"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${COL_OWN};margin-right:6px"></i>Ваші консультації</div><div class="val">${money(F.own)}</div><div class="hint">особистий дохід</div></div>
+    <div class="card stat"><div class="lbl"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${COL_SPACE};margin-right:6px"></i>Простір заробив</div><div class="val">${money(F.contrib)}</div><div class="hint">після виплат фахівцям і витрат на івенти</div></div>
+    <div class="card stat"><div class="lbl">Постійні витрати</div><div class="val">${money(F.opex)}</div><div class="hint">${P?'план '+money(P):'план не задано'}</div></div>
+    <div class="card stat"><div class="lbl">Результат простору</div><div class="val" style="color:${neg(F.spaceNet)}">${money(F.spaceNet)}</div><div class="hint">разом із вашими: ${money(F.total)}</div></div>
+  </div>
+  <div class="grid g2" style="margin-bottom:18px">
+    <div class="card"><h3>Звіт за місяць</h3>
+      ${line('<b style="font-weight:500">Ваші особисті консультації</b>',F.own,{sub:'увесь дохід ваш — виплат фахівцям немає'})}
+      <div class="sub" style="margin:14px 0 4px;text-transform:uppercase;letter-spacing:.08em">Простір</div>
+      ${line('Клієнти фахівців',F.spec,{ind:1})}${line('Івенти',F.event,{ind:1})}${F.rent?line('Оренда кабінету',F.rent,{ind:1}):''}${F.prod?line('Продукти',F.prod,{ind:1}):''}
+      ${line('Виплати фахівцям',-F.payout,{ind:1})}${F.evHost?line('Оплата ведучим івентів',-F.evHost,{ind:1}):''}${F.evCost?line('Витрати на івенти (матеріали, реклама)',-F.evCost,{ind:1}):''}
+      ${line('Простір заробив',F.contrib,{b:1})}
+      ${Object.entries(F.opexBy).sort((a,b)=>b[1]-a[1]).map(([k,v])=>line(esc(k),-v,{ind:1})).join('')}
+      ${line('Результат простору',F.spaceNet,{b:1,c:neg(F.spaceNet)})}
+      ${line('Разом із вашими консультаціями',F.total,{b:1,c:neg(F.total)})}
+      ${F.owed?`<div class="sub" style="margin-top:10px">Ще не виплачено фахівцям за сесії: <b style="color:var(--bad)">${money(F.owed)}</b> — їх немає у звіті, доки не запишете виплату.</div>`:''}
+      ${F.withdraw?`<div class="row" style="margin-top:10px;background:var(--warnbg);border-radius:6px;padding:10px"><div class="grow">Ви взяли собі ${money(F.withdraw)}<div class="sub">${F.withdraw>F.own?`це на ${money(F.withdraw-F.own)} більше, ніж дали ваші консультації, — різниця взята з грошей простору`:`це в межах вашого особистого доходу`}</div></div></div>`:''}
+    </div>
+    <div class="card"><h3>Окупність постійних витрат</h3>
+      <div class="sub" style="margin-bottom:8px">План постійних витрат на місяць (оренда, комуналка, маркетинг, реклама). Змінюйте суми прямо тут.</div>
+      ${plan.map((x,i)=>`<div class="row"><input class="inp grow" data-fp="${i}" data-k="name" value="${esc(x.name)}"><input class="inp" type="number" data-fp="${i}" data-k="amount" value="${esc(x.amount)}" style="width:110px"><button class="btn ghost sm" data-act="fpDel" data-i="${i}">×</button></div>`).join('')}
+      <div class="row"><button class="btn ghost sm" data-act="fpAdd">+ Стаття</button><div class="grow"></div><div class="num" style="font-weight:500">${money(P)}</div></div>
+      <div style="margin:14px 0 6px;display:flex;justify-content:space-between" class="sub"><span>Покрито: ${money(Math.max(0,F.contrib))} з ${money(target)}</span><span>${target?Math.min(100,Math.round(Math.max(0,F.contrib)/target*100)):0}%</span></div>
+      <div style="height:10px;background:var(--c2);border-radius:5px;overflow:hidden"><div style="height:10px;width:${target?Math.min(100,Math.max(0,F.contrib)/target*100):0}%;background:${COL_SPACE}"></div></div>
+      ${target?(left?`<p style="margin:14px 0 6px">Щоб окупити місяць, простору бракує <b>${money(left)}</b>. Це приблизно:</p>
+        ${avg?`<div class="row"><div class="grow">сесій фахівців (у середньому ${money(Math.round(avg))} центру з сесії)</div><div class="num"><b>${Math.ceil(left/avg)}</b></div></div>`:''}
+        ${M.map(o=>`<div class="row"><div class="grow" style="padding-left:16px">або лише ${esc(o.x.name)} <span class="sub">(${money(o.pr)}, центру ${money(o.mg)})</span></div><div class="num">${Math.ceil(left/o.mg)}</div></div>`).join('')}
+        ${oavg?`<div class="row"><div class="grow">або ваших консультацій (у середньому ${money(oavg)})</div><div class="num"><b>${Math.ceil(left/oavg)}</b></div></div>`:''}
+        ${evs.length?`<div class="sub" style="margin-top:6px">Івент цього місяця в середньому дав ${money(Math.round(evs.reduce((a,o)=>a+o.profit,0)/evs.length))}.</div>`:''}`
+        :`<p style="margin:14px 0 0;color:var(--ok)">Постійні витрати цього місяця покриті ✓</p>`):`<p class="sub" style="margin-top:14px">Додайте статті плану, щоб побачити, скільки сесій потрібно для окупності.</p>`}
+    </div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Дохід за 6 місяців</h3>
+      <div class="legend" style="margin:0 0 6px"><span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mid)"><i style="width:10px;height:10px;border-radius:2px;background:${COL_OWN}"></i>Ваші консультації</span><span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mid);margin-left:14px"><i style="width:10px;height:10px;border-radius:2px;background:${COL_SPACE}"></i>Простір</span></div>
+      <div class="bars">${bars}</div>
+      <table class="tbl" style="margin-top:12px"><thead><tr><th>Місяць</th><th class="num">Ваші</th><th class="num">Простір</th><th class="num">Витрати</th><th class="num">Результат</th></tr></thead><tbody>
+      ${months.map((k,i)=>{const h=H[i]; return `<tr ${k===m?'style="font-weight:500"':''}><td>${MONTHS_N[+k.slice(5)-1]}</td><td class="num">${money(h.own)}</td><td class="num">${money(h.spaceInc)}</td><td class="num">${money(h.payout+h.evHost+h.evCost+h.opex)}</td><td class="num" style="color:${neg(h.spaceNet)}">${money(h.spaceNet)}</td></tr>`;}).join('')}
+      </tbody></table></div>
+    <div class="card"><h3>Хто що приносить простору</h3>
+      <div class="sub" style="margin-bottom:8px">Частка центру з сесій кожного фахівця (нараховано за проведені сесії) і результат кожного івенту.</div>
+      ${src.map(([t,v,sub])=>`<div class="row"><div class="grow">${t}<div class="sub">${sub}</div><div style="height:6px;background:var(--c2);border-radius:3px;margin-top:5px"><div style="height:6px;border-radius:3px;width:${Math.abs(v)/smax*100}%;background:${v<0?'var(--bad)':COL_SPACE}"></div></div></div><div class="num" style="color:${neg(v)}">${money(v)}</div></div>`).join('')||'<div class="empty">Немає даних цього місяця</div>'}
+    </div>
+  </div>
+  ${M.length<db.specialists.filter(x=>x.active!==false&&!isOwnerSpec(x.id)).length?`<div class="sub" style="margin-top:12px">У розрахунку окупності не враховано фахівців без заданої ставки: ${db.specialists.filter(x=>x.active!==false&&!isOwnerSpec(x.id)&&!(+x.payValue>0)).map(x=>esc(x.name)).join(', ')}.</div>`:''}
+  <div class="sub" style="margin-top:12px">Ваші консультації — сесії, пакети й оплати клієнтів, закріплених за вами. Перекази собі записуйте витратою з категорією «${WITHDRAW_CAT}»: вони не зменшують результат, а показуються окремо.</div>`;
+};
 
 /* ---- Team (specialists) ---- */
 VIEWS_R.team = () => {
@@ -1166,7 +1293,7 @@ function sessionClash(x){
 /* ---- Import (merge) ---- */
 async function importMerge(d){
   if(!d || d.type!=='psy-crm-import') return toast('Це не файл імпорту CRM');
-  const n={sp:0,cl:0,ss:0,ex:0,ev:0,up:0,rm:0}; const spMap={}, low=v=>String(v||'').trim().toLowerCase();
+  const n={sp:0,cl:0,ss:0,ex:0,ev:0,sl:0,up:0,rm:0}; const spMap={}, low=v=>String(v||'').trim().toLowerCase();
   (d.specialists||[]).forEach(x=>{
     let e=db.specialists.find(z=>low(z.name)===low(x.name));
     if(!e){ e={id:uid(),name:x.name,role:x.role||'',payType:x.payType||'percent',payValue:+x.payValue||0,prices:x.prices||{},notes:x.notes||'',active:x.active!==false}; db.specialists.push(e); n.sp++; }
@@ -1208,11 +1335,17 @@ async function importMerge(d){
     db.expenses.push(Object.assign({id:uid(),importKey:x.key,check:!!x.check},v));
     n.ex++;
   });
+  (d.sales||[]).forEach(x=>{
+    if(x.key && db.sales.some(z=>z.importKey===x.key)) return;
+    const cid=x.client?(clMap[x.client]||db.clients.find(z=>z.code===x.client)?.id||''):'';
+    db.sales.push({id:uid(),importKey:x.key,clientId:cid,buyer:x.buyer||'',product:x.product,price:+x.price||0,date:x.date,method:x.method||PAY_METHODS[0],note:x.note||''}); n.sl++;
+  });
+  if(Array.isArray(d.fixedPlan) && !(db.settings.fixedPlan||[]).length){ db.settings.fixedPlan=d.fixedPlan.map(x=>({name:x.name,amount:+x.amount||0})); n.up++; }
   // прибрати записи, які в попередньому файлі імпорту були внесені помилково
   (d.removeSessions||[]).forEach(k=>{ const i=db.sessions.findIndex(z=>z.importKey===k); if(i>=0){ db.sessions.splice(i,1); n.rm++; } });
   (d.removeClients||[]).forEach(code=>{ const c=db.clients.find(z=>z.code===code); if(c && !db.sessions.some(s=>s.clientId===c.id) && !db.packages.some(p=>p.clientId===c.id) && !db.sales.some(p=>p.clientId===c.id)){ db.clients=db.clients.filter(z=>z!==c); n.rm++; } });
   save(); render();
-  toast(`Імпорт: ${plural(n.sp,'фахівець','фахівці','фахівців')}, ${plural(n.cl,'клієнт','клієнти','клієнтів')}, ${plural(n.ss,'сесія','сесії','сесій')}, ${plural(n.ex,'витрата','витрати','витрат')}, ${plural(n.ev,'івент','івенти','івентів')} додано${n.up?`, ${n.up} записів оновлено`:''}${n.rm?`, ${n.rm} прибрано`:''}`);
+  toast(`Імпорт: ${plural(n.sp,'фахівець','фахівці','фахівців')}, ${plural(n.cl,'клієнт','клієнти','клієнтів')}, ${plural(n.ss,'сесія','сесії','сесій')}, ${plural(n.ex,'витрата','витрати','витрат')}, ${plural(n.ev,'івент','івенти','івентів')}${n.sl?', '+plural(n.sl,'оплата','оплати','оплат'):''} додано${n.up?`, ${n.up} записів оновлено`:''}${n.rm?`, ${n.rm} прибрано`:''}`);
 }
 
 /* ---- Package form ---- */
@@ -1402,6 +1535,8 @@ const A = {
     db.events=db.events.filter(e=>e.id!==id); db.expenses.forEach(x=>{ if(x.eventId===id) delete x.eventId; }); save(); closeModal(); render(); },
   evExpense(el){ const e=db.events.find(x=>x.id===el.dataset.ev); returnEv=e.id;
     if(el.dataset.id) expenseForm(el.dataset.id); else expenseForm(null,el.dataset.pay?{cat:PAYOUT_CAT,specialistId:e.hostId,eventId:e.id,date:e.date,note:'Оплата за івент «'+e.name+'»'}:{cat:'Матеріали',eventId:e.id,date:e.date}); },
+  fpAdd(){ db.settings.fixedPlan.push({name:'Нова стаття',amount:0}); save(); render(); },
+  fpDel(el){ db.settings.fixedPlan.splice(+el.dataset.i,1); save(); render(); },
   newExpense(){ expenseForm(); }, editExpense(el){ expenseForm(el.dataset.id); },
   saveExpense(el){ const f=formData(); f.amount=+f.amount||0; if(!f.amount) return toast('Вкажіть суму');
     if(f.cat!==PAYOUT_CAT) delete f.specialistId; if(!f.eventId) delete f.eventId; f.check=false;
@@ -1471,6 +1606,12 @@ const A = {
 };
 let pendingSession=null;
 
+// підказка при наведенні на елементи з data-tip
+document.addEventListener('mouseover',e=>{ const el=e.target.closest&&e.target.closest('[data-tip]'); let tip=$('#tip');
+  if(!el){ if(tip) tip.style.display='none'; return; }
+  if(!tip){ tip=document.createElement('div'); tip.id='tip'; tip.style.cssText='position:fixed;z-index:60;max-width:260px;background:var(--dark);color:#fff;font-size:12px;line-height:1.4;padding:8px 10px;border-radius:6px;pointer-events:none'; document.body.appendChild(tip); }
+  tip.textContent=el.dataset.tip; tip.style.display='block'; const r=el.getBoundingClientRect();
+  tip.style.left=Math.min(innerWidth-270,Math.max(8,r.left+r.width/2-130))+'px'; tip.style.top=Math.max(8,r.top-tip.offsetHeight-8)+'px'; });
 document.addEventListener('click',e=>{
   const g=e.target.closest('[data-go]'); if(g){ go(g.dataset.go); return; }
   if(e.target.matches('[data-fileov]')){ $('#askRoot').innerHTML=''; return; }
@@ -1487,6 +1628,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(/^ub/.test(t.id)) updateLink();
+  if(t.dataset.fp!==undefined){ const x=db.settings.fixedPlan[+t.dataset.fp]; x[t.dataset.k]=t.dataset.k==='amount'?(+t.value||0):t.value; save(); render(); toast('Збережено'); return; }
   if(t.id==='firstDisc'){ db.settings.firstDiscount=Math.max(0,Math.min(100,+t.value||0)); save(); toast('Збережено'); }
   if(t.id==='spFilter'){ state.spFilter=t.value; render(); }
   if(t.id==='eCat'){ $('#eSpecRow').style.display=t.value===PAYOUT_CAT?'':'none'; }
